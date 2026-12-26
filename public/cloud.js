@@ -71,7 +71,7 @@ const cloud=(()=>{
   S.units=[];S.issues=[];S.log=[];S.low=[];S.outs=[];S.inbox={boss:[],work:[]};S.role=m.r==='work'?'work':'boss';if(!ready)return;
   const unit=(o,id)=>({...o,who:o.who||null}),keep=(o,id)=>({...o,_id:id});
   if(boss()){on(db.collection('units'),q=>take('units',q.docs,unit));on(db.collection('issues'),q=>take('issues',q.docs.sort((a,b)=>b.data().t-a.data().t),keep));on(db.collection('low'),q=>take('low',q.docs,o=>o));
-   on(db.collection('invites'),q=>{S.inv=q.docs.map(d=>({...d.data(),id:d.id}));paint()});on(db.collection('outs').where('t','>',Date.now()-5*864e5),q=>take('outs',q.docs,(o,id)=>({...o,id})));subs.push(db.doc('qisma/now').onSnapshot(d=>{if(d.exists){const x=d.data();S.bk={at:x.at,units:x.units||[],list:x.list||[]};paint()}},e=>console.error(e)));call({sync:1});
+   on(db.collection('invites'),q=>{S.inv=q.docs.map(d=>({...d.data(),id:d.id}));paint()});on(db.collection('outs').where('t','>',Date.now()-5*864e5),q=>take('outs',q.docs,(o,id)=>({...o,id})));subs.push(db.doc('qisma/now').onSnapshot(d=>{if(d.exists){const x=d.data();S.bk={at:x.at,ok:x.ok||x.at,units:x.units||[],list:x.list||[]};paint()}},e=>console.error(e)));call({sync:1});
    on(db.collection('log').orderBy('ok','desc').limit(80),q=>take('log',q.docs,keep));on(db.collection('users'),q=>{take('users',q.docs.filter(d=>!d.data().moved),(o,id)=>({...o,id}));S.to??=crew()[0]?.id??null});inbox('boss','boss')}
   else{on(db.collection('units').where('see','array-contains',uid),q=>take('units',q.docs,unit));inbox(uid,'work')}}
  function signed(user){
@@ -99,6 +99,7 @@ const cloud=(()=>{
   else{const n=newPin(),id=await addUser(tel,v,n,{r:newRole(),name:name.slice(0,60),tel,st:'on',lang:newRole()==='sup'?'ar':S.add?.lang||'ar',seen:0,bell:0});shown={id,v:n};S.f.name=S.f.tel='';S.msg=(newRole()==='sup'?'أُضيف المشرف ':'أُضيف العامل ')+name}
   pin=''}catch(e){console.error(e.code||e);pending=null;err=code(e)}};
  Object.assign(act,{
+  syncQ:()=>{call({sync:1}).then(()=>{S.msg='انفحصت حجوزات قسمة الآن';paint()})},
   uninv:v=>{db.doc('invites/'+v).delete().then(()=>{S.msg='انلغت الدعوة';paint()}).catch(fail)},
   google:()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});auth.signInWithPopup(p).catch(e=>{if(/popup-blocked|not-supported/.test(e.code))return auth.signInWithRedirect(p);if(!/popup-closed|cancelled/.test(e.code)){err=code(e);draw()}})},
   exit:()=>{flush();auth.signOut()},ask:v=>{sure=v;shown=null},

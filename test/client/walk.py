@@ -118,15 +118,15 @@ with sync_playwright() as pw:
   big=max(len(json.dumps(v)) for v in DB.values());assert big<900000
   # a Qisma booking: unit linked, two workers set for it, one press when the guest leaves
   import datetime;D=lambda n:(datetime.datetime.utcnow()+datetime.timedelta(hours=3,days=n)).strftime('%Y-%m-%d')
-  DB['qisma/now']={'at':1,'units':[{'id':'u_waha','name':'Waha Grand'}],'list':[{'id':'b1','u':'u_waha','in':D(-2),'out':D(0),'p':'Booking'},{'id':'b2','u':'u_waha','in':D(1),'out':D(3),'p':'Airbnb'}]};pump()
+  DB['qisma/now']={'at':1,'ok':int(__import__('time').time()*1000),'units':[{'id':'u_waha','name':'Waha Grand'}],'list':[{'id':'b1','u':'u_waha','in':D(-2),'out':D(0),'p':'Booking'},{'id':'b2','u':'u_waha','in':D(1),'out':D(3),'p':'Airbnb'}]};pump()
   if s.locator('.back').count():s.click('.back')
-  s.click('[data-a=tab][data-v=units]');assert 'خروج الضيوف' not in T(s);s.click('[data-a=fromQ]');assert s.input_value('[id="e:name"]')=='Waha Grand'
+  s.click('[data-a=tab][data-v=units]');assert 'خروج الضيوف' not in T(s);assert 'Booking' in T(s) and 'الدخول' in T(s) and 'ليلتين' in T(s);s.screenshot(path=out/'k0.png',full_page=True);s.click('[data-a=fromQ]');assert s.input_value('[id="e:name"]')=='Waha Grand'
   s.click(f'#m-{K}');s.click(f'#m-{X}');s.click('[data-a=tpl][data-v="1"]');s.screenshot(path=out/'k1.png');s.click('[data-a=saveU]');pump()
   wk=next(k for k,v in DB.items() if k.startswith('units/') and v['name']=='Waha Grand');assert DB[wk]['q']=='u_waha' and sorted(DB[wk]['team'])==sorted([K,X])
   s.click('.back')
   DB['qisma/now']['list']+=[{'id':'old','u':'u_waha','in':D(-4),'out':D(-2),'p':'Booking'},{'id':'y','u':'u_waha','in':D(-3),'out':D(-1),'p':'Booking'}];DB['qisma/now']['list'][0]['in']=D(-1);pump();assert s.locator('[data-a=bout]').count()==1 and s.get_attribute('[data-a=bout]','data-v')=='b1','old checkout shown while a newer guest is inside'
   s.screenshot(path=out/'k2.png',full_page=True);n0=len(rings);s.click('[data-a=bout]');pump()
-  assert DB[wk]['st']=='dirty' and DB[wk]['who']=='' and sorted(DB[wk]['see'])==sorted([K,X]) and 'outs/b1' in DB and 'غداً' in DB[wk]['next']
+  assert DB[wk]['st']=='dirty' and DB[wk]['who']=='' and sorted(DB[wk]['see'])==sorted([K,X]) and 'outs/b1' in DB and DB[wk]['bk']['p']=='Booking' and 'غداً' in DB[wk]['next']
   assert {r['to'] for r in rings[n0:]}=={K,X},rings[n0:]
   assert 'Waha Grand' in T(w) and 'Waha Grand' in T(x) and 'Waha Grand' not in T(y);s.screenshot(path=out/'k3.png',full_page=True)
   x.click('[data-a=begin]');pump();assert DB[wk]['who']==X and DB[wk]['see']==[X] and 'Waha Grand' not in T(w) and 'خروج الضيوف' not in T(s);x.click('[data-a=close]')
