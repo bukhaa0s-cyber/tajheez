@@ -21,7 +21,7 @@ const plain=d=>Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,v
 async function db(env){const sa=JSON.parse(env.SERVICE_ACCOUNT),t=await access(sa),root=`projects/${sa.project_id}/databases/(default)/documents`,api='https://firestore.googleapis.com/v1/';
  const call=(u,m,b)=>fetch(u,{method:m||'GET',headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:b&&JSON.stringify(b)});
  return{root,sa,call,get:async p=>{const r=await call(api+root+'/'+p);return r.ok?r.json():null},query:async q=>{const r=await call(api+root+':runQuery','POST',{structuredQuery:q});if(!r.ok)throw Error('query '+r.status);return(await r.json()).filter(x=>x.document).map(x=>x.document)},
-  commit:w=>call(api+root+':commit','POST',{writes:w})}}
+  commit:async w=>{const r=await call(api+root+':commit','POST',{writes:w});if(!r.ok&&r.status!==409)console.error('save refused',r.status,(await r.clone().text()).slice(0,600));return r}}}
 
 async function caller(env,idToken){const who=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+env.API_KEY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken})});return who.ok?(await who.json()).users?.[0]?.localId:null}
 
