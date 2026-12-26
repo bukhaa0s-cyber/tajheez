@@ -1,0 +1,131 @@
+/* Links the screens in index.html to Firebase. The screens change S; this file sends what changed and brings in what others changed. */
+const EMPTY={v:2,show:0,ed:null,nx:'16:00',users:[],me:null,page:'in',f:{name:'',tel:'',lang:'ar'},to:null,role:'boss',lang:'ar',open:null,bell:0,tab:'units',msg:'',draft:'',kind:'turn',bk:{at:0,units:[],list:[]},outs:[],inv:[],log:[],rj:[],rjNote:'',iss:{type:'',ph:null,txt:''},units:[],issues:[],low:[],inbox:{boss:[],work:[]}};
+Object.assign(T.ar,{gIn:'الدخول بحساب Google',pushOn:'فعّل الإشعارات عشان توصلك المهام والتقارير والتطبيق مقفول.',pushIos:'عشان توصلك الإشعارات على الآيفون: افتح الصفحة في Safari، اضغط زر المشاركة، ثم "إضافة إلى الشاشة الرئيسية"، وافتح التطبيق من هناك.',pushNo:'الإشعارات مقفولة لهذا التطبيق. افتحها من إعدادات الجوال.',eMany:'محاولات كثيرة. انتظر دقائق وحاول مرة ثانية.',eNet:'ما فيه اتصال بالإنترنت.',eBad:'صار خطأ. حاول مرة ثانية.',askN:'تفعيل إشعارات الجوال'});
+Object.assign(T.en,{gIn:'Continue with Google',pushOn:'Turn on notifications so tasks reach you when the app is closed.',pushIos:'To get notifications on iPhone: open this page in Safari, tap Share, then "Add to Home Screen", and open the app from there.',pushNo:'Notifications are blocked for this app. Turn them on in your phone settings.',eMany:'Too many tries. Wait a few minutes.',eNet:'No internet connection.',eBad:'Something went wrong. Try again.',askN:'Turn on phone notifications'});
+Object.assign(T.ur,{gIn:'Google سے داخل ہوں',pushOn:'اطلاعات آن کریں تاکہ ایپ بند ہونے پر بھی کام کی خبر ملے۔',pushIos:'آئی فون پر اطلاعات کے لیے: یہ صفحہ Safari میں کھولیں، Share دبائیں، پھر "Add to Home Screen"، اور ایپ وہیں سے کھولیں۔',pushNo:'اس ایپ کی اطلاعات بند ہیں۔ فون کی سیٹنگز سے آن کریں۔',eMany:'بہت زیادہ کوششیں۔ چند منٹ بعد کوشش کریں۔',eNet:'انٹرنیٹ نہیں ہے۔',eBad:'کچھ غلط ہوا۔ دوبارہ کوشش کریں۔',askN:'فون کی اطلاعات آن کریں'});
+Object.assign(T.bn,{gIn:'Google দিয়ে লগ ইন',pushOn:'অ্যাপ বন্ধ থাকলেও কাজের খবর পেতে নোটিফিকেশন চালু করুন।',pushIos:'আইফোনে নোটিফিকেশন পেতে: পেজটি Safari-তে খুলুন, Share চাপুন, তারপর "Add to Home Screen", এবং সেখান থেকে অ্যাপ খুলুন।',pushNo:'এই অ্যাপের নোটিফিকেশন বন্ধ আছে। ফোনের সেটিংস থেকে চালু করুন।',eMany:'অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট অপেক্ষা করুন।',eNet:'ইন্টারনেট সংযোগ নেই।',eBad:'সমস্যা হয়েছে। আবার চেষ্টা করুন।',askN:'ফোনের নোটিফিকেশন চালু করুন'});
+S=JSON.parse(JSON.stringify(EMPTY));
+
+const cloud=(()=>{
+ let db,auth,uid=null,subs=[],base={},sent=[],timer=0,ready=false,pending=null,since=Date.now();
+ const c={boot:true},photo={},asked={};
+ const rid=()=>db.collection('x').doc().id,js=o=>JSON.stringify(o),boss=()=>S.role==='boss';
+ const code=e=>({'auth/too-many-requests':'eMany','auth/network-request-failed':'eNet','unavailable':'eNet','auth/email-already-in-use':'eUsed','auth/invalid-credential':'eWrong','auth/wrong-password':'eWrong','auth/user-not-found':'eWrong','auth/invalid-login-credentials':'eWrong'})[e&&e.code]||'eBad';
+ /* staff sign in with a phone number and a 6-digit code; Firebase needs an email shape, so the number becomes one */
+ const mail=(tel,v)=>`${tel}.${v}@${FIREBASE_CONFIG.projectId}.firebaseapp.com`;
+ const version=async tel=>{const d=await db.doc('logins/'+tel).get();return d.exists?d.data().v:1};
+
+ /* ---- photos: one document each, loaded only when shown ---- */
+ const GONE='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120"><rect width="160" height="120" fill="#DAD6CB"/><text x="80" y="64" font-size="12" text-anchor="middle" fill="#151716">انحذفت بعد 3 شهور</text></svg>');
+ c.img=p=>{if(!String(p).startsWith('ph:'))return p;const id=p.slice(3);if(photo[id])return photo[id];if(Date.now()-parseInt(id.split('_')[0],36)>90*864e5)return GONE;
+  if(!asked[id]){asked[id]=1;db.doc('photos/'+id).get().then(d=>{if(d.exists&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.data().d)){photo[id]=d.data().d;paint()}else setTimeout(()=>{asked[id]=0;paint()},5000)}).catch(()=>{asked[id]=0})}
+  return 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='};
+ const store=(o,unit,w)=>{for(const k in o){const v=o[k];if(typeof v==='string'&&v.startsWith('data:image')){const id=Date.now().toString(36)+'_'+rid();photo[id]=v;asked[id]=1;w.set(db.doc('photos/'+id),{d:v,u:unit,by:uid,t:Date.now()});o[k]='ph:'+id}else if(v&&typeof v==='object')store(v,unit,w)}};
+
+ /* ---- outgoing: compare with what the server last had, send only the changed fields ---- */
+ const clean=(kind,o)=>{const d=JSON.parse(js(o));delete d._id;if(kind==='units'){d.see=d.who?[d.who]:boss()?o.team||[]:o.see||[];d.who=d.who||''}if(kind==='users')delete d.id;return d};
+ function current(){
+  const L=S.units.map(u=>['units','units/'+u.id,u]);
+  const add=(kind,list,path)=>list.forEach(o=>{if(boss()||!o._id)L.push([kind,path(o),o])});
+  add('issues',S.issues,o=>'issues/'+(o._id??=rid()));
+  if(boss()){add('log',S.log,o=>'log/'+(o._id??=rid()));add('outs',S.outs,o=>'outs/'+o.id);add('low',S.low,o=>`low/${o.u}_${o.k}`);S.users.forEach(u=>L.push(['users','users/'+u.id,u]))}
+  else if(me())L.push(['users','users/'+uid,me()]);
+  return L}
+ function flush(){
+  clearTimeout(timer);timer=0;const wrote=new Set();if(!ready||!me())return wrote;
+  const w=db.batch(),mine={},notes=[];let n=0;
+  S.units.forEach(u=>store({ph:u.ph,ins:u.ins},u.id,{set:(r,d)=>{r.set(d).catch(fail)}}));
+  S.issues.forEach(i=>{if(!i._id)store(i,i.u,{set:(r,d)=>{r.set(d).catch(fail)}})});
+  const live=new Set();
+  for(const[kind,path,o]of current()){const d=clean(kind,o);live.add(path);const old=base[path];
+   if(!old){w.set(db.doc(path),d);mine[path]=d;n++;wrote.add(kind)}
+   else{const ch={};for(const k in d)if(js(d[k])!==js(old[k]))ch[k]=d[k];if(Object.keys(ch).length){w.update(db.doc(path),ch);mine[path]=ch;n++;wrote.add(kind)}}
+   base[path]=d}
+  if(boss())for(const path in base)if(/^(units|issues|low)\//.test(path)&&!live.has(path)){w.delete(db.doc(path));delete base[path];n++;wrote.add(path.split('/')[0])}
+  for(const side of['boss','work'])for(const x of S.inbox[side])if(!x._id){x._id=rid();const to=side==='boss'?'boss':x.to;if(!to)continue;w.set(db.doc(`inbox/${to}/items/${x._id}`),{k:x.k,u:x.u??null,n:x.n||(x.u?un(x.u):''),t:x.t});n++;notes.push([to,x._id])}
+  if(n){sent.push(mine);w.commit().then(()=>notes.forEach(x=>ring(...x))).catch(fail).finally(()=>{sent=sent.filter(x=>x!==mine)})}
+  return wrote}
+ const ring=(to,id)=>call({to,id});
+ const call=async o=>{if(!PUSH_URL||!auth.currentUser)return;try{await fetch(PUSH_URL,{method:'POST',keepalive:true,headers:{authorization:'Bearer '+await auth.currentUser.getIdToken(),'content-type':'application/json'},body:JSON.stringify(o)})}catch(e){console.warn(e)}}; // the notice itself is already saved
+ const fail=e=>{console.error(e);S.msg='ما انحفظ آخر تعديل. تأكد من الاتصال وحاول مرة ثانية.';paint()};
+ c.save=()=>{if(ready&&!timer)timer=setTimeout(flush,350)};
+ addEventListener('pagehide',()=>{if(timer)flush()});
+
+ /* ---- incoming ---- */
+ let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pick)late=1;else draw(true)})};
+ /* while the camera is open the page is not redrawn, so the photo always comes back to the right box */
+ let pick=0,late=0;const back=()=>{pick=0;if(late){late=0;paint()}};
+ c.picking=(el,f)=>{pick=1;el.onchange=e=>{if(!app.contains(el))f(e);back()};el.oncancel=back;const seen=()=>{if(!document.hidden){removeEventListener('focus',seen);document.removeEventListener('visibilitychange',seen);setTimeout(back,3000)}};addEventListener('focus',seen);document.addEventListener('visibilitychange',seen)};
+ function take(kind,docs,make){if(flush().has(kind))return; // our own newer change is on its way back
+  for(const p in base)if(p.startsWith(kind+'/'))delete base[p];
+  S[kind]=docs.map(d=>{const o=d.data();for(const m of sent)Object.assign(o,JSON.parse(js(m[`${kind}/${d.id}`]||{})));base[`${kind}/${d.id}`]=JSON.parse(js(o));return make(o,d.id)});paint()}
+ const on=(q,f)=>subs.push(q.onSnapshot(f,e=>{console.error(e);if(e.code==='permission-denied')paint()}));
+ function inbox(to,side){let first=true,mine=[];on(db.collection(`inbox/${to}/items`).orderBy('t','desc').limit(60),q=>{
+  const old=new Set(mine);mine=q.docs.map(d=>d.id);
+  S.inbox[side]=[...S.inbox[side].filter(x=>!x._id||x._src!==to&&!mine.includes(x._id)),...q.docs.map(d=>{const x=d.data();return{...x,_id:d.id,_src:to,to:null,new:x.t>(me()?.bell||0)?1:0}})].sort((a,b)=>b.t-a.t);
+  if(!first)q.docs.filter(d=>!old.has(d.id)&&d.data().t>since).forEach(d=>alertNow(d.data()));first=false;paint()})}
+ const named=x=>({title:boss()?BN[x.k]:T[S.lang][x.k],body:x.n||''});
+ function alertNow(x){if(VAPID_KEY||typeof Notification==='undefined'||Notification.permission!=='granted')return;const m=named(x);navigator.serviceWorker?.ready.then(r=>r.showNotification(m.title,{body:m.body,icon:'icon-192.png',dir:'auto'}))}
+ let opened='';
+ function open(m){const key=m.r+m.st;if(opened===key)return;opened=key;subs.splice(1).forEach(f=>f());base={};ready=m.st==='on';
+  S.units=[];S.issues=[];S.log=[];S.low=[];S.outs=[];S.inbox={boss:[],work:[]};S.role=m.r==='work'?'work':'boss';if(!ready)return;
+  const unit=(o,id)=>({...o,who:o.who||null}),keep=(o,id)=>({...o,_id:id});
+  if(boss()){on(db.collection('units'),q=>take('units',q.docs,unit));on(db.collection('issues'),q=>take('issues',q.docs.sort((a,b)=>b.data().t-a.data().t),keep));on(db.collection('low'),q=>take('low',q.docs,o=>o));
+   on(db.collection('invites'),q=>{S.inv=q.docs.map(d=>({...d.data(),id:d.id}));paint()});on(db.collection('outs').where('t','>',Date.now()-5*864e5),q=>take('outs',q.docs,(o,id)=>({...o,id})));subs.push(db.doc('qisma/now').onSnapshot(d=>{if(d.exists){const x=d.data();S.bk={at:x.at,units:x.units||[],list:x.list||[]};paint()}},e=>console.error(e)));call({sync:1});
+   on(db.collection('log').orderBy('ok','desc').limit(80),q=>take('log',q.docs,keep));on(db.collection('users'),q=>{take('users',q.docs.filter(d=>!d.data().moved),(o,id)=>({...o,id}));S.to??=crew()[0]?.id??null});inbox('boss','boss')}
+  else{on(db.collection('units').where('see','array-contains',uid),q=>take('units',q.docs,unit));inbox(uid,'work')}}
+ function signed(user){
+  subs.forEach(f=>f());subs=[];base={};ready=false;opened='';uid=user?.uid||null;
+  if(!user){S={...JSON.parse(js(EMPTY)),f:S.f,msg:S.msg};c.boot=false;return paint()}
+  c.boot=true;paint();S.me=uid;const ref=db.doc('users/'+uid),google=user.providerData?.some(p=>p.providerId==='google.com');
+  subs.push(ref.onSnapshot(async d=>{
+   if(!d.exists){if(d.metadata?.fromCache)return;let p=pending;pending=null;
+    if(!p&&google)try{const em=user.email.toLowerCase(),who=(user.displayName||em).slice(0,60),b={name:who,tel:em,st:'on',lang:'ar',seen:0,bell:0};
+     if(em===OWNER_EMAIL)p={...b,r:'owner'};else{const v=await db.doc('invites/'+em).get();p=v.exists?{...b,r:v.data().r,name:v.data().name,lang:v.data().lang||'ar'}:{...b,r:'work',st:'new',lang:S.f.lang}}}catch(e){err=code(e);return auth.signOut()}
+    if(!p){err='eWrong';return auth.signOut()}
+    const jid=rid();return ref.set(p).then(()=>p.st==='on'&&p.r!=='owner'&&db.doc('invites/'+p.tel).delete().catch(()=>{})).then(()=>p.st==='new'&&db.doc('inbox/boss/items/'+jid).set({k:'join',u:null,n:p.name,t:Date.now()}).then(()=>ring('boss',jid))).catch(()=>{err='eBad';auth.signOut()})}
+   const m={...d.data(),id:uid};c.boot=false;S.lang=m.lang;
+   if(!S.users.some(x=>x.id===uid))S.users=[...S.users,m];else if(m.r==='work'||m.st!=='on')S.users=S.users.map(x=>x.id===uid?m:x);
+   base['users/'+uid]=clean('users',m);open(m);if(ready&&Date.now()-(m.seen||0)>6e5)ref.update({seen:Date.now()}).catch(()=>{});paint()},e=>{console.error(e);err=code(e);auth.signOut()}))}
+
+ /* ---- accounts ---- */
+ async function addUser(tel,v,pin,data){const name='s'+Date.now(),app=firebase.initializeApp(FIREBASE_CONFIG,name); // second app, so the supervisor stays signed in
+  try{const r=await app.auth().createUserWithEmailAndPassword(mail(tel,v),pin);await db.doc('users/'+r.user.uid).set(data);await app.auth().signOut();return r.user.uid}finally{app.delete()}}
+ c.submit=async(f,name,tel,p)=>{try{
+  if(tel.includes('@')){await db.doc('invites/'+tel).set({r:newRole(),name:name.slice(0,60),lang:newRole()==='sup'?'ar':S.add?.lang||'ar',by:uid,t:Date.now()});S.f.name=S.f.tel='';S.msg='أُضيف '+name+'. يدخل بزر Google بنفس البريد';return}
+  const v=await version(tel);
+  if(f==='login')await auth.signInWithEmailAndPassword(mail(tel,v),p);
+  else if(f==='reg'){pending={r:'work',name:name.slice(0,60),tel,st:'new',lang:S.f.lang,seen:0,bell:0};await auth.createUserWithEmailAndPassword(mail(tel,v),p)}
+  else{const n=newPin(),id=await addUser(tel,v,n,{r:newRole(),name:name.slice(0,60),tel,st:'on',lang:newRole()==='sup'?'ar':S.add?.lang||'ar',seen:0,bell:0});shown={id,v:n};S.f.name=S.f.tel='';S.msg=(newRole()==='sup'?'أُضيف المشرف ':'أُضيف العامل ')+name}
+  pin=''}catch(e){console.error(e.code||e);pending=null;err=code(e)}};
+ Object.assign(act,{
+  uninv:v=>{db.doc('invites/'+v).delete().then(()=>{S.msg='انلغت الدعوة';paint()}).catch(fail)},
+  google:()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});auth.signInWithPopup(p).catch(e=>{if(/popup-blocked|not-supported/.test(e.code))return auth.signInWithRedirect(p);if(!/popup-closed|cancelled/.test(e.code)){err=code(e);draw()}})},
+  exit:()=>{flush();auth.signOut()},ask:v=>{sure=v;shown=null},
+  lock:v=>{const x=user(v);if(x.r!=='work'&&me().r!=='owner')return;x.st='off';sure=0;const n=S.units.filter(u=>u.who===x.id&&u.st!=='ready');n.forEach(u=>u.who=null);S.units.forEach(u=>{if(u.team)u.team=u.team.filter(i=>i!==x.id)});S.msg='أُوقف حساب '+x.name+(n.length?'. اختر عامل ثاني لمهامه من صفحة الشقق':'')},
+  unlock:v=>{user(v).st='on';S.msg='رجع حساب '+user(v).name},accept:v=>{user(v).st='on';S.msg='صار '+user(v).name+' من الفريق'},reject:v=>{user(v).st='off'},
+  who:v=>{const u=cur();if(u.who===v)return;u.who=v;if(u.st!=='review')tell('work',newK(u),u.id)},
+  lang:v=>{S.lang=v;me().lang=v},
+  bell:()=>{const b=!S.bell;clean2();S.bell=b?1:0;if(b){inboxSeen()}},
+  ok:v=>{const u=cur();u.sup[v]='ok';S.low=S.low.filter(x=>!(x.k===v&&x.u===u.id));if(!boss())db.doc(`low/${u.id}_${v}`).delete().catch(fail)},
+  no:v=>{const u=cur();if(u.sup[v]==='out')return;u.sup[v]='out';db.doc(`low/${u.id}_${v}`).set({k:v,u:u.id}).catch(fail);tell('boss','low',u.id)},
+  notif:()=>{Notification.requestPermission().then(p=>{if(p==='granted')token();draw()})},
+  fresh:v=>{const x=user(v),n=newPin();sure=0;(async()=>{try{const old=await version(x.tel),{id:_,...d}=x,id=await addUser(x.tel,old+1,n,{...clean('users',d),seen:0});
+    const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});w.update(db.doc('users/'+x.id),{st:'off',moved:id});S.units.filter(u=>u.who===x.id||u.team?.includes(x.id)).forEach(u=>{const team=(u.team||[]).map(i=>i===x.id?id:i),who=u.who===x.id?id:u.who||'';w.update(db.doc('units/'+u.id),{who,team,see:who?[who]:team})});await w.commit();shown={id,v:n}}catch(e){fail(e)}draw()})()},
+  delU:()=>{if(me().r!=='owner'){sure=0;S.msg='حذف الشقة للمشرف الرئيسي فقط';return}const id=S.ed.id;S.units=S.units.filter(x=>x.id!==id);S.log=S.log.filter(x=>x.u!==id);S.issues=S.issues.filter(x=>x.u!==id);S.low=S.low.filter(x=>x.u!==id);clean2();S.msg='انحذفت الشقة';flush();
+    for(const k of['log','photos'])db.collection(k).where('u','==',id).get().then(q=>q.docs.forEach(d=>d.ref.delete())).catch(fail)}});
+ const clean2=()=>{const l=S.lang;act.close();S.lang=l};
+ const inboxSeen=()=>{const t=Date.now(),m=me();for(const k in S.inbox)S.inbox[k].forEach(x=>x.new=0);m.bell=t};
+ c.banner=l=>{const t=T[l],ios=/iPhone|iPad/.test(navigator.userAgent),box=(x,b='')=>`<section class="panel" id="push"><p>${x}</p>${b}</section>`;
+  if(typeof Notification==='undefined')return ios&&!navigator.standalone?box(t.pushIos):'';
+  return Notification.permission==='default'?box(t.pushOn,`<button class="btn" data-a="notif">${t.askN}</button>`):Notification.permission==='denied'?box(t.pushNo):''};
+ c.canAsk=()=>typeof Notification!=='undefined'&&'serviceWorker'in navigator&&Notification.permission==='default';
+ async function token(){if(!VAPID_KEY||!firebase.messaging?.isSupported?.())return;try{const t=await firebase.messaging().getToken({vapidKey:VAPID_KEY,serviceWorkerRegistration:await navigator.serviceWorker.ready});if(t)await db.doc('users/'+uid).update({tok:firebase.firestore.FieldValue.arrayUnion(t)})}catch(e){console.error(e)}}
+ batch=async()=>{}; // free text is translated by functions/index.js when it is deployed; until then a Google Translate link shows
+
+ c.start=()=>{navigator.serviceWorker?.register('sw.js').catch(()=>{});
+  if(FIREBASE_CONFIG.apiKey==='PASTE_HERE'){c.boot=false;app.innerHTML='<section class="panel"><h2>باقي ربط Firebase</h2><p>أضف بيانات المشروع في الملف config.js.</p></section>';return}
+  firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+  draw();auth.onAuthStateChanged(u=>{signed(u);if(u&&typeof Notification!=='undefined'&&Notification.permission==='granted')setTimeout(token,4000)})};
+ return c})();
+cloud.start();

@@ -1,0 +1,24 @@
+{
+ "firestore": {
+  "rules": "firestore.rules"
+ },
+ "hosting": {
+  "public": "public",
+  "headers": [
+   {
+    "source": "**/*.@(html|js)",
+    "headers": [
+     {
+      "key": "Cache-Control",
+      "value": "no-cache"
+     }
+    ]
+   }
+  ]
+ },
+ "emulators": {
+  "firestore": {
+   "port": 8080
+  }
+ }
+}

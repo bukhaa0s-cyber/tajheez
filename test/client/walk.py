@@ -1,0 +1,150 @@
+"""Owner, supervisor and two workers on four separate browsers, against the stand-in backend. Run: python3 test/client/walk.py"""
+from playwright.sync_api import sync_playwright
+import json,pathlib,functools,threading,http.server,glob,struct,zlib,sys
+root=pathlib.Path(__file__).resolve().parents[2];here=pathlib.Path(__file__).parent;out=pathlib.Path(sys.argv[1]) if len(sys.argv)>1 else here
+class H(http.server.SimpleHTTPRequestHandler):
+  def log_message(s,*a):pass
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=str(root/'public')));threading.Thread(target=srv.serve_forever,daemon=True).start();URL=f'http://127.0.0.1:{srv.server_port}/index.html'
+def png():
+  c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d));return b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',60,40,8,2,0,0,0))+c(b'IDAT',zlib.compress((b'\0'+b'\x50\x80\x70'*60)*40))+c(b'IEND',b'')
+P={'name':'p.png','mimeType':'image/png','buffer':png()}
+DB={};AU={};pages=[];log=[]
+def send(src,ops):
+  for o in ops:
+    if o['t']=='set':DB[o['p']]=o['d']
+    elif o['t']=='del':DB.pop(o['p'],None)
+    else:
+      if o['p'] not in DB:log.append('update of missing '+o['p']);continue
+      for k,v in o['d'].items():DB[o['p']][k]=v
+  todo.append(src['page'])
+def auth(src,op,m,p):
+  if op=='new':
+    if m in AU:return{'code':'auth/email-already-in-use'}
+    AU[m]=(p,'u%d'%(len(AU)+1));return{'uid':AU[m][1]}
+  return{'uid':AU[m][1]} if m in AU and AU[m][0]==p else{'code':'auth/invalid-credential'}
+todo=[];rings=[]
+with sync_playwright() as pw:
+  exe=(glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome')+[None])[0];b=pw.chromium.launch(executable_path=exe)
+  def pump(n=3):
+    for _ in range(n):
+      pages[0].wait_for_timeout(260)
+      todo.clear()
+      for p in pages:p.evaluate('d=>window.__push&&__push(d)',json.loads(json.dumps(DB)))
+  def dev(w=390):
+    c=b.new_context(viewport={'width':w,'height':844},service_workers='block');p=c.new_page();p.set_default_timeout(5000)
+    p.on('pageerror',lambda e:log.append(str(e)));p.on('console',lambda m:m.type=='error' and 'Failed to load' not in m.text and log.append(m.text))
+    p.expose_binding('__send',send);p.expose_binding('__auth',auth)
+    p.route('https://www.gstatic.com/**',lambda r:r.fulfill(content_type='text/javascript',body=(here/'fake-firebase.js').read_text() if 'app-compat' in r.request.url else ''))
+    p.route('**/config.js',lambda r:r.fulfill(content_type='text/javascript',body="const FIREBASE_CONFIG={apiKey:'t',projectId:'t'},VAPID_KEY='',PUSH_URL='https://push.test/',OWNER_EMAIL='o@x';"));p.route('https://push.test/**',lambda r:(rings.append(json.loads(r.request.post_data)) if r.request.method=='POST' else None,r.fulfill(status=200,headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'})));p.route('https://fonts.*/**',lambda r:r.abort())
+    pages.append(p);return p
+  def go(p):p.goto(URL,wait_until='domcontentloaded');p.wait_for_timeout(200);p.evaluate('d=>__push(d)',DB);pump(1);return p
+  T=lambda p:p.inner_text('#app')
+  o,s,w,x=[go(dev()) for _ in range(4)]
+  assert 'الدخول بحساب Google' in T(o);o.screenshot(path=out/'f1.png')
+  o.click('[data-a=google]');pump();o.screenshot(path=out/'f0.png');assert DB['users/OWN']['r']=='owner'
+  # accounts
+  def login(p,t,c):p.fill('#ftel',t);p.fill('#fpin',c);p.click('#login button.btn, #login button:not([data-a])');pump()
+  o.click('[data-a=tab][data-v=team]');o.click('#a-sup');o.fill('#fname','سالم');o.fill('#ftel','0500000001');o.click('#addsup button.btn');pump(4)
+  code=o.inner_text('.code');assert len(code)==6 and DB['users/u1']['r']=='sup',DB;assert 'سالم' in T(o)
+  login(s,'0500000001','111111');assert DB.get('users/u1');assert s.locator('#fpin').count()==1
+  login(s,'0500000001',code);assert s.locator('[data-a=tab][data-v=team]').count(),T(s)
+  def reg(p,n,t,c,l):
+    p.click(f'[data-a=flang][data-v={l}]');p.click('[data-a=page][data-v=reg]');p.fill('#fname',n);p.fill('#ftel',t);p.fill('#fpin',c);p.click('form button.btn, form button:not([data-a])');pump()
+  reg(w,'Karim','0500000002','222222','ur');reg(x,'Rafiq','0500000003','333333','bn')
+  K=next(k[6:] for k,v in DB.items() if k.startswith('users/') and v['name']=='Karim');X=next(k[6:] for k,v in DB.items() if k.startswith('users/') and v['name']=='Rafiq')
+  assert DB['users/'+K]['st']=='new' and w.locator('[data-a=begin]').count()==0;w.screenshot(path=out/'f2.png')
+  s.click('[data-a=tab][data-v=team]');s.click(f'[data-a=accept][data-v={K}]');pump();s.click(f'[data-a=accept][data-v={X}]');pump()
+  assert DB['users/'+K]['st']=='on' and DB['users/'+X]['st']=='on'
+  # supervisor adds a worker himself, but cannot add supervisors
+  assert s.locator('#a-sup').count()==0;s.fill('#fname','Anwar');s.fill('#ftel','0500000004');s.click('#a-bn');s.screenshot(path=out/'g1.png',full_page=True);s.click('#addsup button.btn');pump(4);c4=s.inner_text('.code')
+  A=next(v for k,v in DB.items() if k.startswith('users/') and v['name']=='Anwar');assert (A['r'],A['st'],A['lang'])==('work','on','bn')
+  y=go(dev());login(y,'0500000004',c4);assert 'কাজ' in T(y),T(y)
+  o.click('[data-a=tab][data-v=team]');o.click('#a-work');o.fill('#fname','Hasan');o.fill('#ftel','0500000005');o.screenshot(path=out/'g2.png',full_page=True);o.click('#addsup button.btn');pump(4)
+  assert any(v.get('name')=='Hasan' and v['r']=='work' for v in DB.values())
+  # by Gmail: an added supervisor goes straight in, an unknown account waits for approval
+  o.click('#a-sup');o.fill('#fname','Mona');o.fill('#ftel','Mona@gmail.com');o.click('#addsup button.btn');pump();assert DB['invites/mona@gmail.com']['r']=='sup' and 'mona@gmail.com' in T(o)
+  z=go(dev());z.evaluate("window.__g={uid:'G1',email:'mona@gmail.com',name:'M'}");z.click('[data-a=google]');pump(4);assert DB['users/G1']['r']=='sup' and DB['users/G1']['st']=='on' and DB['users/G1']['name']=='Mona' and 'invites/mona@gmail.com' not in DB and z.locator('[data-a=tab][data-v=team]').count()==1
+  z.click('[data-a=exit]');pump();z.evaluate("window.__g={uid:'G2',email:'x@gmail.com',name:'X Man'}");z.click('[data-a=google]');pump(4);assert (DB['users/G2']['r'],DB['users/G2']['st'])==('work','new') and 'X Man' in T(o);o.click('[data-a=reject][data-v=G2]');pump();o.screenshot(path=out/'g3.png',full_page=True)
+  # owner sets up a unit and sends it
+  o.click('[data-a=tab][data-v=units]');o.click('[data-a=newU] >> nth=0');o.fill('[id="e:name"]','شقة 5');o.click('[data-a=tpl][data-v="1"]');o.click('[data-a=saveU]');pump()
+  uk=next(k for k in DB if k.startswith('units/'));u=uk[6:];sid=[z['id'] for z in DB[uk]['spaces']]
+  assert 'شقة 5' not in T(w),'not sent yet' if DB[uk]['who'] else ''
+  # the guest is still inside: the worker is told to wait, then to start
+  o.click('#g-1');o.click(f'[id="t-{K}"]');o.click('[data-a=out]');pump();assert DB[uk]['who']==K and DB[uk]['gone']==0 and DB[uk]['see']==[K]
+  kinds=lambda:[v['k'] for k,v in DB.items() if k.startswith(f'inbox/{K}/')];assert kinds()==['nSoon']
+  assert 'شقة 5' in T(w) and w.locator('[data-a=begin]').count()==0
+  o.click(f'[data-a=open][data-v="{u}"]')
+  o.click('#left');pump();assert DB[uk]['gone']>0 and sorted(kinds())==['nOut','nSoon'] and w.locator('[data-a=begin]').count()==1;o.click('.back');pump()
+  assert 'شقة 5' in T(w) and 'شقة 5' not in T(x) and 'شقة 5' in (s.click('[data-a=tab][data-v=units]') or T(s))
+  # worker: entry report, then the work
+  photo=lambda i,p=None:((p or w).set_input_files(f'[id="p-{i}"]',P),pump(1))
+  w.click(f'[data-a=begin][data-v="{u}"]');pump()
+  photo('in:'+sid[0]);w.click(f'#cb-{sid[0]}');w.click(f'#dy-{sid[0]}-0-leak');photo(f'dm:{sid[0]}:0')
+  # a message arrives while the camera is open: the photo must still land
+  with w.expect_file_chooser() as fc:w.click(f'[id="p-in:{sid[1]}"]',force=True)
+  DB[uk]['name']='شقة 5 ب';pump(2);fc.value.set_files(P);pump(3);assert str(DB[uk]['ins'][sid[1]]['ph']).startswith('ph:') and 'شقة 5 ب' in T(w)
+  for z in sid[1:]:photo('in:'+z);w.click('#ck-'+z)
+  w.click('#rgo');pump();assert DB[uk]['rpt'],T(w)
+  assert any(v.get('k')=='report' for v in DB.values()),'no report notice'
+  o.click('[data-a=bell]');pump();assert 'وصل تقرير الدخول' in T(o);o.screenshot(path=out/'f3.png');o.click('.back');pump()
+  o.click(f'[data-a=open][data-v="{u}"]');pump(2);n=o.locator('img[src^="data:image/jpeg"]').count();assert n>=2,n
+  o.fill('textarea,#msg','انتبه للنافذة') if o.locator('textarea,#msg').count() else None
+  def fill(p=None):
+    q=p or w
+    for i in range(q.locator('[data-c]').count()):q.locator('[data-c]').nth(i).check()
+    for i in q.evaluate("[...document.querySelectorAll('[data-p]')].map(x=>x.dataset.p)"):
+      if i!='iss':photo(i,q)
+    for k in['tissue','toilet','shampoo','soap']:
+      if q.locator('#ok-'+k).count():q.click('#ok-'+k)
+    if q.locator('#s-good').count():q.click('#s-good')
+  w.click('#fin');assert DB[uk]['st']=='doing' and w.locator('.todo').count()>0
+  fill();w.click('#no-water');w.click('#i-stain');w.click(f'#iw-{sid[1]}');photo('iss');w.click('#isend');pump()
+  assert any(k.startswith('issues/') for k in DB) and any(k.startswith('low/') for k in DB)
+  w.screenshot(path=out/'f4.png',full_page=True);w.click('#fin');pump();assert DB[uk]['st']=='review',T(w)
+  # supervisor sends one thing back, worker redoes it, supervisor approves
+  s.click(f'[data-a=open][data-v="{u}"]');pump(2);s.screenshot(path=out/'f5.png',full_page=True)
+  s.click(f'[data-a=rj][data-v="{sid[0]}.linen"]');s.click('[data-a=redo]');pump();assert DB[uk]['redo'] and DB[uk]['st']=='dirty',DB[uk]['st']
+  if w.locator(f'[data-a=begin][data-v="{u}"]').count():w.click(f'[data-a=begin][data-v="{u}"]')
+  pump(1);assert w.locator('[data-c]').count()==1,w.locator('[data-c]').count();fill();w.click('#fin');pump();assert DB[uk]['st']=='review'
+  if s.locator(f'[data-a=open][data-v="{u}"]').count():s.click(f'[data-a=open][data-v="{u}"]')
+  s.click('[data-a=approve]');pump();assert DB[uk]['st']=='ready' and sum(k.startswith('log/') for k in DB)==1
+  if s.locator('.log').count()==0:s.click(f'[data-a=open][data-v="{u}"]')
+  s.click('.log summary');pump(2);assert s.locator('.log img[src^="data:image/jpeg"]').count()>=4
+  # everything big is a separate photo document
+  assert {r.get('to') for r in rings}>={'boss',K},rings
+  assert all(f"inbox/{r['to']}/items/{r['id']}" in DB for r in rings if 'to' in r)
+  assert o.evaluate("cloud.img('ph:'+(Date.now()-91*864e5).toString(36)+'_a')").startswith('data:image/svg')
+  assert not any('data:image' in json.dumps(v) for k,v in DB.items() if not k.startswith('photos/'))
+  big=max(len(json.dumps(v)) for v in DB.values());assert big<900000
+  # a Qisma booking: unit linked, two workers set for it, one press when the guest leaves
+  import datetime;D=lambda n:(datetime.datetime.utcnow()+datetime.timedelta(hours=3,days=n)).strftime('%Y-%m-%d')
+  DB['qisma/now']={'at':1,'units':[{'id':'u_waha','name':'Waha Grand'}],'list':[{'id':'b1','u':'u_waha','in':D(-2),'out':D(0),'p':'Booking'},{'id':'b2','u':'u_waha','in':D(1),'out':D(3),'p':'Airbnb'}]};pump()
+  if s.locator('.back').count():s.click('.back')
+  s.click('[data-a=tab][data-v=units]');assert 'خروج الضيوف' not in T(s);s.click('[data-a=fromQ]');assert s.input_value('[id="e:name"]')=='Waha Grand'
+  s.click(f'#m-{K}');s.click(f'#m-{X}');s.click('[data-a=tpl][data-v="1"]');s.screenshot(path=out/'k1.png');s.click('[data-a=saveU]');pump()
+  wk=next(k for k,v in DB.items() if k.startswith('units/') and v['name']=='Waha Grand');assert DB[wk]['q']=='u_waha' and sorted(DB[wk]['team'])==sorted([K,X])
+  s.click('.back');s.screenshot(path=out/'k2.png',full_page=True);n0=len(rings);s.click('[data-a=bout]');pump()
+  assert DB[wk]['st']=='dirty' and DB[wk]['who']=='' and sorted(DB[wk]['see'])==sorted([K,X]) and 'outs/b1' in DB and 'غداً' in DB[wk]['next']
+  assert {r['to'] for r in rings[n0:]}=={K,X},rings[n0:]
+  assert 'Waha Grand' in T(w) and 'Waha Grand' in T(x) and 'Waha Grand' not in T(y);s.screenshot(path=out/'k3.png',full_page=True)
+  x.click('[data-a=begin]');pump();assert DB[wk]['who']==X and DB[wk]['see']==[X] and 'Waha Grand' not in T(w) and 'خروج الضيوف' not in T(s);x.click('[data-a=close]')
+  for q in(s,o):
+    if q.locator('.back').count():q.click('.back')
+  # still signed in after closing the page; lock takes effect at once
+  go(w);pump(3);assert w.locator('#fpin').count()==0
+  if s.locator('[data-a=close]').count():s.click('[data-a=close]')
+  s.click('[data-a=tab][data-v=team]');s.click(f'[data-a=ask][data-v={K}]') if s.locator(f'[data-a=ask][data-v={K}]').count() else None
+  s.click(f'[data-a=lock][data-v={K}]');pump();assert DB['users/'+K]['st']=='off' and w.locator('[data-a=begin]').count()==0 and 'شقة 5' not in T(w);w.screenshot(path=out/'f6.png')
+  # new code for a worker: old one stops, his tasks follow him
+  DB[uk].update(who=X,see=[X],st='dirty');[p.evaluate('d=>__push(d)',DB) for p in pages];pump()
+  s.click(f'[data-a=fresh][data-v={X}]');pump(4);c2=s.inner_text('.code');N=DB[uk]['who'];assert N!=X and DB['logins/0500000003']['v']==2 and DB['users/'+X]['st']=='off'
+  assert s.locator(f'text=Rafiq').count()==1;x.click('[data-a=exit]');pump();login(x,'0500000003','333333');assert x.locator('#fpin').count()==1
+  login(x,'0500000003',c2);assert x.locator('#fpin').count()==0 and 'شقة 5' in T(x),T(x)
+  # quiet when nothing changes (no write loops)
+  a=[p.evaluate('window.__ops||0') for p in pages];pump(6);assert a==[p.evaluate('window.__ops||0') for p in pages],'write loop'
+  assert w.evaluate('document.documentElement.scrollWidth')==390
+  if s.locator('[data-a=close]').count():s.click('[data-a=close]')
+  DB[uk]['st']='ready';pump()
+  o.click('[data-a=edit]') if o.locator('[data-a=edit]').count() else (o.click(f'[data-a=open][data-v="{u}"]'),o.click('[data-a=edit]'))
+  o.click('[data-a=askS][data-v=unit]');o.click('[data-a=delU]');pump(4);assert uk not in DB and not any(k.startswith(('photos/','log/')) and v['u']==int(u) for k,v in DB.items())
+  bad=[e for e in log if 'auth/invalid-credential' not in e];assert not bad,bad;print('ok',len(DB),'biggest doc',big)

@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Put the owner's Google address here (lower case). Only this account is the owner.
+    function owner() { return signed() && request.auth.token.get('email', '') == 'bukhaa0s@gmail.com' && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.get('email_verified', false) == true ? request.auth.token.get('email', '').lower() : ''; }
+    function invite() { return get(/databases/$(db)/documents/invites/$(email())).data; }
+    function signed() { return request.auth != null; }
+    function mine() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function known() { return signed() && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
+    function sup() { return known() && mine().r == 'sup' && mine().st == 'on'; }
+    function boss() { return owner() || sup(); }
+    function worker() { return known() && mine().r == 'work' && mine().st == 'on'; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function textOk(k, max) { return request.resource.data[k] is string && request.resource.data[k].size() <= max; }
+
+    match /users/{id} {
+      allow get: if signed() && (request.auth.uid == id || boss());
+      allow list: if boss();
+      // a new worker asks to join; nobody can give themselves a role or activate themselves
+      allow create: if signed() && request.auth.uid == id && textOk('name', 60) && textOk('tel', 120)
+        && request.resource.data.keys().hasOnly(['r','name','tel','st','lang','seen','bell'])
+        && ((request.resource.data.r == 'work' && request.resource.data.st == 'new')
+          || (email() != '' && request.resource.data.st == 'on' && request.resource.data.r in ['sup','work'] && request.resource.data.r == invite().r)
+          || (owner() && request.resource.data.r == 'owner' && request.resource.data.st == 'on'));
+      allow create: if owner() && request.resource.data.r in ['sup','work'];
+      allow create: if sup() && request.resource.data.r == 'work';
+      allow update: if signed() && request.auth.uid == id && changed().hasOnly(['lang','seen','bell','tok']);
+      allow update: if owner() && resource.data.r != 'owner' && changed().hasOnly(['st','moved']);
+      allow update: if sup() && resource.data.r == 'work' && changed().hasOnly(['st','moved']);
+      allow delete: if false;
+    }
+    // people added by Gmail: the account is made on their first Google sign-in, with the role written here
+    match /invites/{mail} {
+      allow get, delete: if boss() || (signed() && email() == mail);
+      allow list: if boss();
+      allow create, update: if (owner() && request.resource.data.r in ['sup','work']) || (sup() && request.resource.data.r == 'work' && (resource == null || resource.data.r == 'work'));
+    }
+    // version of the sign-in code, raised when the supervisor issues a new one
+    match /logins/{tel} {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if boss() && request.resource.data.keys().hasOnly(['v']) && request.resource.data.v is int;
+    }
+    match /units/{id} {
+      allow read, create, update: if boss();
+      allow delete: if owner();
+      // 'see' holds the chosen worker, or the unit's workers until one of them starts
+      allow read: if worker() && request.auth.uid in resource.data.see;
+      // workers cannot approve, rename or reassign, and cannot change the entry report once it is sent
+      allow update: if worker() && request.auth.uid in resource.data.see
+        && request.resource.data.who == request.auth.uid && request.resource.data.see == [request.auth.uid]
+        && resource.data.get('gone', 1) != 0   // the guest is still inside
+        && resource.data.st in ['dirty','doing'] && request.resource.data.st in ['doing','review']
+        && changed().hasOnly(['st','who','see','done','ph','sup','scent','ins','rpt','rep','late','t0','t1','spent','chat','redo'])
+        && (resource.data.rpt == null || !changed().hasAny(['ins','rpt']));
+      allow update: if worker() && resource.data.who == request.auth.uid && resource.data.st == 'review' && changed().hasOnly(['chat']);
+    }
+    // bookings copied from Qisma by worker/ (no prices or guest names); supervisors mark who has left
+    match /qisma/{id} { allow read: if boss(); }
+    match /outs/{id} { allow read, create, delete: if boss(); }
+    match /issues/{id} {
+      allow read, update, delete: if boss();
+      allow create: if boss() || worker();
+    }
+    match /low/{id} {
+      allow read, update: if boss();
+      allow create, delete: if boss() || worker();
+      allow update: if worker() && changed().size() == 0;
+    }
+    match /log/{id} {
+      allow read, create: if boss();
+      allow delete: if owner();
+      allow update: if false;
+    }
+    match /photos/{id} {
+      allow get: if boss() || worker();
+      allow list: if boss();
+      allow create: if (boss() || worker()) && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['d','u','by','t']) && textOk('d', 900000);
+      allow update: if false;           // evidence photos never change
+      allow delete: if owner();
+    }
+    match /inbox/{to}/items/{id} {
+      allow read: if to == 'boss' ? boss() : (worker() && to == request.auth.uid);
+      allow create: if textOk('n', 200) && (to == 'boss' ? (worker() || boss() || (known() && request.resource.data.k == 'join')) : boss());
+      allow update, delete: if false;
+    }
+  }
+}

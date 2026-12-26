@@ -1,0 +1,9 @@
+name = "tajheez-push"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+[triggers]
+crons = ["0 1 * * *", "*/5 * * * *"]
+[vars]
+API_KEY = "AIzaSyBkApEqaR686Q4aL3ENnBNPQol2uZOP3Cw"
+SITE = "https://bukhaa0s-cyber.github.io"
+QISMA = "qisma-3dc02"

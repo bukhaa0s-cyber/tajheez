@@ -1,0 +1,79 @@
+/* Free notification sender, photo cleaner and Qisma booking copier, on Cloudflare Workers.
+   Settings: secret SERVICE_ACCOUNT (the whole Firebase service account JSON), variables API_KEY, SITE (the app's origin) and QISMA (Qisma's project id).
+   The service account needs the role "Cloud Datastore Viewer" on the Qisma project: it can read bookings there and change nothing. */
+const DAYS=90,DAY=864e5;
+const BOSS={co:'عدّى وقت خروج الضيف، هل خرج؟',book:'حجز جديد من قسمة',join:'طلب حساب جديد',report:'وصل تقرير الدخول',done:'انتهى التنظيف، بانتظار فحصك',issue:'بلاغ جديد',msg:'رسالة من العامل',low:'مستلزمات خلصت'};
+const WORK={ar:{nSoon:'مهمة قادمة، انتظر خروج الضيف',nOut:'خرج الضيف، ادخل وابدأ التنظيف',nNew:'مهمة تنظيف جديدة',nRedo:'المشرف طلب إعادة بعض الأشياء',nOk:'المشرف اعتمد شغلك، أحسنت',nMsg:'رسالة من المشرف'},en:{nSoon:'Upcoming task. Wait for the guest to leave',nOut:'The guest has left. Go in and start cleaning',nNew:'New cleaning task',nRedo:'Please redo some things',nOk:'Your work was approved',nMsg:'Message from the supervisor'},
+ur:{nSoon:'اگلا کام، مہمان کے جانے کا انتظار کریں',nOut:'مہمان چلا گیا، اندر جا کر صفائی شروع کریں',nNew:'صفائی کا نیا کام',nRedo:'سپروائزر نے کچھ چیزیں دوبارہ کرنے کو کہا ہے',nOk:'آپ کا کام منظور ہو گیا',nMsg:'سپروائزر کا پیغام'},bn:{nSoon:'সামনের কাজ, অতিথি চলে যাওয়া পর্যন্ত অপেক্ষা করুন',nOut:'অতিথি চলে গেছেন, ঢুকে পরিষ্কার শুরু করুন',nNew:'নতুন পরিষ্কারের কাজ',nRedo:'কিছু কাজ আবার করতে হবে',nOk:'আপনার কাজ অনুমোদিত',nMsg:'সুপারভাইজারের বার্তা'}};
+const b64=x=>btoa(typeof x==='string'?x:String.fromCharCode(...new Uint8Array(x))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+let tok={v:'',till:0};
+async function access(sa){if(tok.till>Date.now())return tok.v;
+ const now=Math.floor(Date.now()/1000),body=b64(JSON.stringify({alg:'RS256',typ:'JWT'}))+'.'+b64(JSON.stringify({iss:sa.client_email,scope:'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3600}));
+ const der=Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----|\s/g,'')),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey('pkcs8',der,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+ const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,new TextEncoder().encode(body));
+ const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion='+body+'.'+b64(sig)});
+ if(!r.ok)throw Error('google sign-in '+r.status);tok={v:(await r.json()).access_token,till:Date.now()+3e6};return tok.v}
+const val=v=>v==null||'nullValue'in v?null:'integerValue'in v?+v.integerValue:'arrayValue'in v?(v.arrayValue.values||[]).map(val):'mapValue'in v?null:Object.values(v)[0];
+const plain=d=>Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,val(v)]));
+async function db(env){const sa=JSON.parse(env.SERVICE_ACCOUNT),t=await access(sa),root=`projects/${sa.project_id}/databases/(default)/documents`,api='https://firestore.googleapis.com/v1/';
+ const call=(u,m,b)=>fetch(u,{method:m||'GET',headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:b&&JSON.stringify(b)});
+ return{root,sa,call,get:async p=>{const r=await call(api+root+'/'+p);return r.ok?r.json():null},query:async q=>{const r=await call(api+root+':runQuery','POST',{structuredQuery:q});if(!r.ok)throw Error('query '+r.status);return(await r.json()).filter(x=>x.document).map(x=>x.document)},
+  commit:w=>call(api+root+':commit','POST',{writes:w})}}
+
+async function caller(env,idToken){const who=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+env.API_KEY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken})});return who.ok?(await who.json()).users?.[0]?.localId:null}
+
+export async function notify(env,idToken,to,id){
+ if(!/^[\w-]{1,64}$/.test(to)||!/^[\w-]{1,64}$/.test(id))return 400;
+ const uid=await caller(env,idToken);if(!uid)return 401;
+ const d=await db(env),me=await d.get('users/'+uid);if(!me)return 403;
+ // the text comes from the saved notice, which firestore.rules already checked, never from the caller
+ const doc=await d.get(`inbox/${to}/items/${id}`);if(!doc)return 404;const x=plain(doc),m=plain(me);
+ if(m.st!=='on'&&!(m.st==='new'&&x.k==='join'))return 403;
+ if(x.pushed||Date.now()-x.t>6e5)return 200;
+ const c=await d.commit([{update:{name:doc.name,fields:{pushed:{booleanValue:true}}},updateMask:{fieldPaths:['pushed']},currentDocument:{updateTime:doc.updateTime}}]);if(!c.ok)return 200; // someone else is sending it
+ await send(d,to,x,uid);return 200}
+
+async function send(d,to,x,uid,left=38){ // the free plan allows 50 outgoing calls per request
+ const roles=['owner','sup'];
+ const people=to==='boss'?await d.query({from:[{collectionId:'users'}],where:{fieldFilter:{field:{fieldPath:'r'},op:'IN',value:{arrayValue:{values:roles.map(stringValue=>({stringValue}))}}}}}):[await d.get('users/'+to)].filter(Boolean);
+ for(const p of people){const u=plain(p);if(u.st!=='on'||p.name.endsWith('/'+uid))continue;const title=to==='boss'?BOSS[x.k]:(WORK[u.lang]||WORK.ar)[x.k];if(!title)continue;
+  const dead=[];await Promise.all((u.tok||[]).slice(-4).map(async token=>{if(left--<=0)return;const r=await d.call(`https://fcm.googleapis.com/v1/projects/${d.sa.project_id}/messages:send`,'POST',{message:{token,data:{title,body:x.n||''},webpush:{headers:{Urgency:'high',TTL:'86400'}}}});if(r.status===404)dead.push(token)}));
+  if(dead.length)await d.commit([{transform:{document:p.name,fieldTransforms:[{fieldPath:'tok',removeAllFromArray:{values:dead.map(stringValue=>({stringValue}))}}]}}])}}
+
+/* ---- bookings from Qisma: only the unit, the dates and the platform are copied ---- */
+const enc=v=>typeof v==='number'?{integerValue:String(v)}:typeof v==='string'?{stringValue:v}:Array.isArray(v)?{arrayValue:{values:v.map(enc)}}:{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)]))}};
+const dec=v=>'mapValue'in v?Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,dec(x)])):'arrayValue'in v?(v.arrayValue.values||[]).map(dec):val(v);
+const local=(t,d=0)=>new Date(t+3*36e5+d*DAY).toISOString(); // Riyadh is UTC+3 all year
+const dm=d=>new Date(d+'T12:00Z').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'long',timeZone:'UTC'});
+export function pick(q,now){const lo=local(now,-1).slice(0,10),hi=local(now,60).slice(0,10),units=q.units.filter(u=>!u.archived).map(u=>({id:String(u.id),name:String(u.name)})),ok=new Set(units.map(u=>u.id));
+ const all=(q.bookings||[]).filter(b=>ok.has(b.unitId)&&b.status!=='ملغي'&&b.platform!=='تعويض'&&!b.cxFee&&b.checkin&&b.checkout>b.checkin).map(b=>({id:String(b.id),u:b.unitId,in:b.checkin,out:b.checkout,p:String(b.platform||'')}));
+ const ext=all.filter(b=>b.p==='تمديد').sort((a,b)=>a.in<b.in?-1:1),used=new Set(); // an extension is the same guest staying on
+ for(const e of ext){const b=all.find(x=>x!==e&&!used.has(x)&&x.u===e.u&&x.out===e.in);if(b){b.out=e.out;used.add(e)}}
+ return{units,list:all.filter(b=>!used.has(b)&&b.out>=lo&&b.in<=hi).sort((a,b)=>a.in<b.in?-1:1)}}
+export async function tick(env,now=Date.now()){const d=await db(env),today=local(now).slice(0,10),clock=local(now).slice(11,16),had=await d.get('qisma/now'),old=had?Object.fromEntries(Object.entries(had.fields).map(([k,v])=>[k,dec(v)])):null;
+ let cur=old;const src=`https://firestore.googleapis.com/v1/projects/${env.QISMA}/databases/(default)/documents/qisma/data`;
+ const h=await d.call(src+'?mask.fieldPaths=updated');if(!h.ok)throw Error('qisma '+h.status);const seen=(await h.json()).updateTime;
+ if(!old||old.src!==seen||old.day!==today){const r=await d.call(src);if(!r.ok)throw Error('qisma '+r.status);const doc=await r.json(),n=pick(JSON.parse(doc.fields.json.stringValue),now);cur={...n,at:now,day:today,src:doc.updateTime};
+  const known=new Set((old?.list||[]).map(b=>b.id)),fresh=old?n.list.filter(b=>!known.has(b.id)&&b.out>today&&b.in>=today).slice(0,20):[],w=[{update:{name:d.root+'/qisma/now',fields:enc(cur).mapValue.fields},currentDocument:had?{updateTime:had.updateTime}:{exists:false}}];
+  const name=b=>n.units.find(u=>u.id===b.u).name+'، '+dm(b.in)+' إلى '+dm(b.out);fresh.forEach(b=>w.push(bossNote(d,'book',name(b),now)));
+  const c=await d.commit(w);if(c.ok&&fresh.length)await send(d,'boss',{k:'book',n:name(fresh[0])+(fresh.length>1?`، ومعه ${fresh.length-1} غيره`:'')},'',10)}
+ // checkout reminders: at the unit's checkout time, and once more an hour later
+ const units=(await d.query({select:{fields:['name','q','co','gone','st','asked'].map(fieldPath=>({fieldPath}))},from:[{collectionId:'units'}]})).map(x=>({...plain(x),id:x.name.split('/').pop()})),due=[];
+ for(const b of cur.list)if(b.out===today){const u=units.find(x=>x.q===b.u);if(u&&!await d.get('outs/'+b.id))due.push([b.id,u,mins(u.co)])}
+ for(const u of units)if(u.gone===0&&u.st==='dirty'&&!due.some(x=>x[1]===u)&&u.asked){const a=local(u.asked);due.push(['m'+u.id+'_'+u.asked,u,a.slice(0,10)===today?Math.max(mins(u.co),mins(a.slice(11,16))+60):0])}
+ for(const[key,u,at]of due){const step=mins(clock)>=at+60?2:mins(clock)>=at?1:0;if(!step)continue;
+  const c=await d.commit([{update:{name:`${d.root}/remind/${key}_${step}`,fields:{t:enc(now)}},currentDocument:{exists:false}},bossNote(d,'co',u.name,now)]);if(c.ok)await send(d,'boss',{k:'co',n:u.name},'',8)}}
+const mins=v=>{const[h,m]=(v||'12:00').split(':');return h*60+ +m};
+const bossNote=(d,k,n,t)=>({update:{name:`${d.root}/inbox/boss/items/${crypto.randomUUID()}`,fields:{k:enc(k),u:{nullValue:null},n:enc(n),t:enc(t),pushed:{booleanValue:true}}}});
+async function askSync(env,idToken){const uid=await caller(env,idToken);if(!uid)return 401;const m=await(await db(env)).get('users/'+uid),u=m&&plain(m);if(!u||u.st!=='on'||u.r==='work')return 403;await tick(env);return 200}
+
+export async function clean(env,now=Date.now()){const d=await db(env);
+ const old=await d.query({select:{fields:[{fieldPath:'__name__'}]},from:[{collectionId:'photos'}],where:{fieldFilter:{field:{fieldPath:'t'},op:'LESS_THAN',value:{integerValue:String(now-DAYS*DAY)}}},limit:450});
+ if(old.length){const r=await d.commit(old.map(x=>({delete:x.name})));if(!r.ok)throw Error('delete '+r.status)}return old.length}
+
+export default{
+ async fetch(q,env){const h={'access-control-allow-origin':env.SITE,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST'};
+  if(q.method==='OPTIONS')return new Response(null,{headers:h});if(q.method!=='POST')return new Response('ok',{headers:h});
+  try{const{to,id,sync}=await q.json();if(sync)return new Response(null,{status:await askSync(env,(q.headers.get('authorization')||'').replace('Bearer ','')),headers:h});return new Response(null,{status:await notify(env,(q.headers.get('authorization')||'').replace('Bearer ',''),String(to),String(id)),headers:h})}catch(e){console.error(e);return new Response(null,{status:500,headers:h})}},
+ async scheduled(e,env,c){c.waitUntil(e.cron==='0 1 * * *'?clean(env):tick(env))}};
