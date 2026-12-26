@@ -1,7 +1,9 @@
 /* Free notification sender, photo cleaner and Qisma booking copier, on Cloudflare Workers.
-   Settings: secret SERVICE_ACCOUNT (the whole Firebase service account JSON), variables API_KEY, SITE (the app's origin) and QISMA (Qisma's project id).
+   The only setting is the secret SERVICE_ACCOUNT: the whole Firebase service account JSON.
    The service account needs the role "Cloud Datastore Viewer" on the Qisma project: it can read bookings there and change nothing. */
 const DAYS=90,DAY=864e5;
+/* public identifiers, the same ones the web page shows; a setting with the same name replaces them */
+const PUBLIC={API_KEY:'AIzaSyBkApEqaR686Q4aL3ENnBNPQol2uZOP3Cw',SITE:'https://bukhaa0s-cyber.github.io',QISMA:'qisma-3dc02'};
 const BOSS={co:'عدّى وقت خروج الضيف، هل خرج؟',book:'حجز جديد من قسمة',join:'طلب حساب جديد',report:'وصل تقرير الدخول',done:'انتهى التنظيف، بانتظار فحصك',issue:'بلاغ جديد',msg:'رسالة من العامل',low:'مستلزمات خلصت'};
 const WORK={ar:{nSoon:'مهمة قادمة، انتظر خروج الضيف',nOut:'خرج الضيف، ادخل وابدأ التنظيف',nNew:'مهمة تنظيف جديدة',nRedo:'المشرف طلب إعادة بعض الأشياء',nOk:'المشرف اعتمد شغلك، أحسنت',nMsg:'رسالة من المشرف'},en:{nSoon:'Upcoming task. Wait for the guest to leave',nOut:'The guest has left. Go in and start cleaning',nNew:'New cleaning task',nRedo:'Please redo some things',nOk:'Your work was approved',nMsg:'Message from the supervisor'},
 ur:{nSoon:'اگلا کام، مہمان کے جانے کا انتظار کریں',nOut:'مہمان چلا گیا، اندر جا کر صفائی شروع کریں',nNew:'صفائی کا نیا کام',nRedo:'سپروائزر نے کچھ چیزیں دوبارہ کرنے کو کہا ہے',nOk:'آپ کا کام منظور ہو گیا',nMsg:'سپروائزر کا پیغام'},bn:{nSoon:'সামনের কাজ, অতিথি চলে যাওয়া পর্যন্ত অপেক্ষা করুন',nOut:'অতিথি চলে গেছেন, ঢুকে পরিষ্কার শুরু করুন',nNew:'নতুন পরিষ্কারের কাজ',nRedo:'কিছু কাজ আবার করতে হবে',nOk:'আপনার কাজ অনুমোদিত',nMsg:'সুপারভাইজারের বার্তা'}};
@@ -73,7 +75,7 @@ export async function clean(env,now=Date.now()){const d=await db(env);
  if(old.length){const r=await d.commit(old.map(x=>({delete:x.name})));if(!r.ok)throw Error('delete '+r.status)}return old.length}
 
 export default{
- async fetch(q,env){const h={'access-control-allow-origin':env.SITE,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST'};
-  if(q.method==='OPTIONS')return new Response(null,{headers:h});if(q.method!=='POST')return new Response('ok',{headers:h});
+ async fetch(q,own){const env={...PUBLIC,...own},h={'access-control-allow-origin':env.SITE,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST'};
+  if(q.method==='OPTIONS')return new Response(null,{headers:h});if(q.method!=='POST')return new Response(own.SERVICE_ACCOUNT?'ready':'waiting for SERVICE_ACCOUNT',{headers:h});
   try{const{to,id,sync}=await q.json();if(sync)return new Response(null,{status:await askSync(env,(q.headers.get('authorization')||'').replace('Bearer ','')),headers:h});return new Response(null,{status:await notify(env,(q.headers.get('authorization')||'').replace('Bearer ',''),String(to),String(id)),headers:h})}catch(e){console.error(e);return new Response(null,{status:500,headers:h})}},
- async scheduled(e,env,c){c.waitUntil(e.cron==='0 1 * * *'?clean(env):tick(env))}};
+ async scheduled(e,own,c){const env={...PUBLIC,...own};c.waitUntil(e.cron==='0 1 * * *'?clean(env):tick(env))}};

@@ -11,7 +11,7 @@
 - **`worker/`** على Cloudflare (مجاني): إشعارات الجوال، نسخ حجوزات قِسمة كل 5 دقائق (الشقة والتاريخ والمنصة فقط، بدون أسعار ولا أسماء ضيوف)، تذكير الخروج، ومسح الصور بعد 90 يوم.
 
 ## إعداد `worker/` مرة وحدة
-1. Cloudflare ← Workers ← استيراد هذا المستودع، والـ Root directory هو `worker`.
+1. Cloudflare ← `tajheez-push` ← Edit code: الصق `worker/worker.js` وانشر. الجدولة: `*/5 * * * *` و `0 1 * * *`.
 2. Secret باسم `SERVICE_ACCOUNT` فيه ملف حساب الخدمة من مشروع tajheez كامل. **سري، ما ينكتب هنا.**
 3. في Google Cloud لمشروع قِسمة: بريد حساب الخدمة ياخذ دور `Cloud Datastore Viewer` (قراءة فقط).
 4. عنوان الـ Worker ينكتب في `PUSH_URL` في `public/config.js`.
