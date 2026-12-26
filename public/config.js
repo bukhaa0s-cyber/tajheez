@@ -4,6 +4,6 @@ const FIREBASE_CONFIG={apiKey:'AIzaSyBkApEqaR686Q4aL3ENnBNPQol2uZOP3Cw',authDoma
 /* For notifications when the app is closed: Project settings > Cloud Messaging > Web Push certificates */
 const VAPID_KEY='BB4o8725rpOrxX-nMKrtGb7wVNzSf6whudVK60U6DhzI3NnuEDfXzqGn8YeLMefUYtjFYu5gPxN_T3LGljUYZT0';
 /* Address of the free notification sender in worker/ */
-const PUSH_URL='';
+const PUSH_URL='https://tajheez-push.bukhaa0s.workers.dev/';
 /* The main supervisor's Google address. firestore.rules has the same one, and the rules decide */
 const OWNER_EMAIL='bukhaa0s@gmail.com';
