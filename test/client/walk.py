@@ -123,7 +123,9 @@ with sync_playwright() as pw:
   s.click('[data-a=tab][data-v=units]');assert 'خروج الضيوف' not in T(s);s.click('[data-a=fromQ]');assert s.input_value('[id="e:name"]')=='Waha Grand'
   s.click(f'#m-{K}');s.click(f'#m-{X}');s.click('[data-a=tpl][data-v="1"]');s.screenshot(path=out/'k1.png');s.click('[data-a=saveU]');pump()
   wk=next(k for k,v in DB.items() if k.startswith('units/') and v['name']=='Waha Grand');assert DB[wk]['q']=='u_waha' and sorted(DB[wk]['team'])==sorted([K,X])
-  s.click('.back');s.screenshot(path=out/'k2.png',full_page=True);n0=len(rings);s.click('[data-a=bout]');pump()
+  s.click('.back')
+  DB['qisma/now']['list']+=[{'id':'old','u':'u_waha','in':D(-4),'out':D(-2),'p':'Booking'},{'id':'y','u':'u_waha','in':D(-3),'out':D(-1),'p':'Booking'}];DB['qisma/now']['list'][0]['in']=D(-1);pump();assert s.locator('[data-a=bout]').count()==1 and s.get_attribute('[data-a=bout]','data-v')=='b1','old checkout shown while a newer guest is inside'
+  s.screenshot(path=out/'k2.png',full_page=True);n0=len(rings);s.click('[data-a=bout]');pump()
   assert DB[wk]['st']=='dirty' and DB[wk]['who']=='' and sorted(DB[wk]['see'])==sorted([K,X]) and 'outs/b1' in DB and 'غداً' in DB[wk]['next']
   assert {r['to'] for r in rings[n0:]}=={K,X},rings[n0:]
   assert 'Waha Grand' in T(w) and 'Waha Grand' in T(x) and 'Waha Grand' not in T(y);s.screenshot(path=out/'k3.png',full_page=True)

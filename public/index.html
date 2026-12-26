@@ -168,7 +168,7 @@ const mineU=u=>targets(u).includes(S.me),wl=u=>user(targets(u)[0])?.lang||'ar';
 /* bookings that come from Qisma */
 const ymd=(d=0)=>new Date(Date.now()+3*36e5+d*864e5).toISOString().slice(0,10),dm=d=>new Date(d+'T12:00Z').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'long',timeZone:'UTC'}),h12=v=>(([h,m])=>`${h%12||12}:${m} ${h<12?'ص':'م'}`)((v||'12:00').split(':'));
 const PLAT={Airbnb:'Airbnb',Booking:'Booking',Gathern:'Gathern',Google:'Google'},bookU=b=>S.units.find(u=>u.q===b.u),stays=q=>S.bk.list.filter(b=>b.u===q).sort((a,b)=>a.in<b.in?-1:1);
-const leaving=()=>S.bk.list.filter(b=>b.out>=ymd(-1)&&b.out<=ymd()&&bookU(b)&&!S.outs.some(o=>o.id===b.id)).sort((a,b)=>a.out<b.out?-1:1);
+const leaving=()=>S.bk.list.filter(b=>b.out>=ymd(-1)&&b.out<=ymd()&&bookU(b)&&!S.outs.some(o=>o.id===b.id)&&!S.bk.list.some(n=>n!==b&&n.u===b.u&&n.in>=b.out&&n.in<ymd())).sort((a,b)=>a.out<b.out?-1:1); // once a newer guest is inside, the old checkout must not send a worker in
 const nextIn=(q,from)=>{const b=stays(q).find(x=>x.in>=from);return!b||b.in<ymd()?'':b.in===ymd()?'4:00 م':b.in===ymd(1)?'غداً 4:00 م':dm(b.in)};
 const isLate=b=>b.out<ymd()||new Date(Date.now()+3*36e5).toISOString().slice(11,16)>=(bookU(b).co||'12:00');
 const enter=x=>{S.me=x.id;S.role=x.r==='work'?'work':'boss';S.lang=x.lang;S.tab='units';x.seen=Date.now();S.f={name:'',tel:'',lang:x.lang};S.page='in';pin='';err='';shown=null;clean()};
