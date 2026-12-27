@@ -31,6 +31,9 @@ const cloud=(()=>{
   if(boss()){add('log',S.log,o=>'log/'+(o._id??=rid()));add('outs',S.outs,o=>'outs/'+o.id);add('low',S.low,o=>`low/${o.u}_${o.k}`);S.users.forEach(u=>L.push(['users','users/'+u.id,u]))}
   else if(me())L.push(['users','users/'+uid,me()]);
   return L}
+ const SERVER=new Set(['seen','tok','moved']); // written on their own, never from the screen's copy
+ /* a page that writes far more than a person can is broken: stop it before it uses up the day's free quota */
+ let bursts=[];const tooMany=()=>{const t=Date.now();bursts=bursts.filter(x=>t-x<6e4);bursts.push(t);if(bursts.length<=80)return false;ready=false;console.error('stopped: too many writes');S.msg='التطبيق أوقف الحفظ لحماية بياناتك. أغلقه وافتحه من جديد.';paint();return true};
  function flush(){
   clearTimeout(timer);timer=0;const wrote=new Set();if(!ready||!me())return wrote;
   const w=db.batch(),mine={},notes=[];let n=0;
@@ -38,11 +41,13 @@ const cloud=(()=>{
   S.issues.forEach(i=>{if(!i._id)store(i,i.u,{set:(r,d)=>{r.set(d).catch(fail)}})});
   const live=new Set();
   for(const[kind,path,o]of current()){const d=clean(kind,o);live.add(path);const old=base[path];
+   if(!old&&kind==='users')continue; // accounts are made elsewhere, never from here
    if(!old){w.set(db.doc(path),d);mine[path]=d;n++;wrote.add(kind)}
-   else{const ch={};for(const k in d)if(js(d[k])!==js(old[k]))ch[k]=d[k];if(Object.keys(ch).length){w.update(db.doc(path),ch);mine[path]=ch;n++;wrote.add(kind)}}
+   else{const ch={};for(const k in d)if(!(kind==='users'&&SERVER.has(k))&&js(d[k])!==js(old[k]))ch[k]=d[k];if(Object.keys(ch).length){w.update(db.doc(path),ch);mine[path]=ch;n++;wrote.add(kind)}}
    base[path]=d}
   if(boss())for(const path in base)if(/^(units|issues|low)\//.test(path)&&!live.has(path)){w.delete(db.doc(path));delete base[path];n++;wrote.add(path.split('/')[0])}
   for(const side of['boss','work'])for(const x of S.inbox[side])if(!x._id){x._id=rid();const to=side==='boss'?'boss':x.to;if(!to)continue;w.set(db.doc(`inbox/${to}/items/${x._id}`),{k:x.k,u:x.u??null,n:x.n||(x.u?un(x.u):''),t:x.t});n++;notes.push([to,x._id])}
+  if(n&&tooMany())return wrote;
   if(n){sent.push(mine);w.commit().then(()=>notes.forEach(x=>ring(...x))).catch(fail).finally(()=>{sent=sent.filter(x=>x!==mine)})}
   return wrote}
  const ring=(to,id)=>call({to,id});
@@ -66,7 +71,7 @@ const cloud=(()=>{
   if(!first)q.docs.filter(d=>!old.has(d.id)&&d.data().t>since).forEach(d=>alertNow(d.data()));first=false;paint()})}
  const named=x=>({title:boss()?BN[x.k]:T[S.lang][x.k],body:x.n||''});
  function alertNow(x){if(VAPID_KEY||typeof Notification==='undefined'||Notification.permission!=='granted')return;const m=named(x);navigator.serviceWorker?.ready.then(r=>r.showNotification(m.title,{body:m.body,icon:'icon-192.png',dir:'auto'}))}
- let opened='';
+ let opened='',seenAt=0;
  function open(m){const key=m.r+m.st;if(opened===key)return;opened=key;subs.splice(1).forEach(f=>f());base={};ready=m.st==='on';
   S.units=[];S.issues=[];S.log=[];S.low=[];S.outs=[];S.inbox={boss:[],work:[]};S.role=m.r==='work'?'work':'boss';if(!ready)return;
   const unit=(o,id)=>({...o,who:o.who||null}),keep=(o,id)=>({...o,_id:id});
@@ -85,8 +90,8 @@ const cloud=(()=>{
     if(!p){err='eWrong';return auth.signOut()}
     const jid=rid();return ref.set(p).then(()=>p.st==='on'&&p.r!=='owner'&&db.doc('invites/'+p.tel).delete().catch(()=>{})).then(()=>p.st==='new'&&db.doc('inbox/boss/items/'+jid).set({k:'join',u:null,n:p.name,t:Date.now()}).then(()=>ring('boss',jid))).catch(()=>{err='eBad';auth.signOut()})}
    const m={...d.data(),id:uid};c.boot=false;S.lang=m.lang;
-   if(!S.users.some(x=>x.id===uid))S.users=[...S.users,m];else if(m.r==='work'||m.st!=='on')S.users=S.users.map(x=>x.id===uid?m:x);
-   base['users/'+uid]=clean('users',m);open(m);if(ready&&Date.now()-(m.seen||0)>6e5)ref.update({seen:Date.now()}).catch(()=>{});paint()},e=>{console.error(e);err=code(e);auth.signOut()}))}
+   S.users=S.users.some(x=>x.id===uid)?S.users.map(x=>x.id===uid?m:x):[...S.users,m]; // screen copy and server copy always move together
+   open(m);base['users/'+uid]=clean('users',m);if(ready&&Date.now()-(m.seen||0)>6e5&&Date.now()-seenAt>6e5){seenAt=Date.now();ref.update({seen:seenAt}).catch(()=>{})}paint()},e=>{console.error(e);err=code(e);auth.signOut()}))}
 
  /* ---- accounts ---- */
  async function addUser(tel,v,pin,data){const name='s'+Date.now(),app=firebase.initializeApp(FIREBASE_CONFIG,name); // second app, so the supervisor stays signed in
