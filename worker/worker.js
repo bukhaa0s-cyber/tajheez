@@ -20,7 +20,7 @@ const val=v=>v==null||'nullValue'in v?null:'integerValue'in v?+v.integerValue:'a
 const plain=d=>Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,val(v)]));
 async function db(env){const sa=JSON.parse(env.SERVICE_ACCOUNT),t=await access(sa),root=`projects/${sa.project_id}/databases/(default)/documents`,api='https://firestore.googleapis.com/v1/';
  const call=(u,m,b)=>fetch(u,{method:m||'GET',headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:b&&JSON.stringify(b)});
- return{root,sa,call,get:async p=>{const r=await call(api+root+'/'+p);return r.ok?r.json():null},query:async q=>{const r=await call(api+root+':runQuery','POST',{structuredQuery:q});if(!r.ok)throw Error('query '+r.status);return(await r.json()).filter(x=>x.document).map(x=>x.document)},
+ return{root,sa,call,get:async p=>{const r=await call(api+root+'/'+p);return r.ok?r.json():null},query:async(q,at='')=>{const r=await call(api+root+at+':runQuery','POST',{structuredQuery:q});if(!r.ok)throw Error('query '+r.status);return(await r.json()).filter(x=>x.document).map(x=>x.document)},
   commit:async w=>{const r=await call(api+root+':commit','POST',{writes:w});if(!r.ok&&r.status!==409)console.error('save refused',r.status,(await r.clone().text()).slice(0,600));return r}}}
 
 async function caller(env,idToken){const who=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+env.API_KEY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken})});return who.ok?(await who.json()).users?.[0]?.localId:null}
@@ -34,13 +34,13 @@ export async function notify(env,idToken,to,id){
  if(m.st!=='on'&&!(m.st==='new'&&x.k==='join'))return 403;
  if(x.pushed||Date.now()-x.t>6e5)return 200;
  const c=await d.commit([{update:{name:doc.name,fields:{pushed:{booleanValue:true}}},updateMask:{fieldPaths:['pushed']},currentDocument:{updateTime:doc.updateTime}}]);if(!c.ok)return 200; // someone else is sending it
- await send(d,to,x,uid);return 200}
+ await send(d,to,{...x,id},uid);return 200}
 
 async function send(d,to,x,uid,left=38){ // the free plan allows 50 outgoing calls per request
  const roles=['owner','sup'];
  const people=to==='boss'?d.bosses??=await d.query({from:[{collectionId:'users'}],where:{fieldFilter:{field:{fieldPath:'r'},op:'IN',value:{arrayValue:{values:roles.map(stringValue=>({stringValue}))}}}}}):[await d.get('users/'+to)].filter(Boolean);
  for(const p of people){const u=plain(p);if(u.st!=='on'||p.name.endsWith('/'+uid))continue;const title=to==='boss'?BOSS[x.k]:(WORK[u.lang]||WORK.ar)[x.k];if(!title)continue;
-  const dead=[];await Promise.all((u.tok||[]).slice(-4).map(async token=>{if(left--<=0)return;const r=await d.call(`https://fcm.googleapis.com/v1/projects/${d.sa.project_id}/messages:send`,'POST',{message:{token,data:{title,body:x.n||''},webpush:{headers:{Urgency:'high',TTL:'86400'}}}});if(r.status===404)dead.push(token)}));
+  const dead=[];await Promise.all((u.tok||[]).slice(-4).map(async token=>{if(left--<=0)return;const r=await d.call(`https://fcm.googleapis.com/v1/projects/${d.sa.project_id}/messages:send`,'POST',{message:{token,data:{title,body:x.n||'',id:x.id||''},webpush:{headers:{Urgency:'high',TTL:'43200'}}}});if(r.status===404)dead.push(token)}));
   if(dead.length)await d.commit([{transform:{document:p.name,fieldTransforms:[{fieldPath:'tok',removeAllFromArray:{values:dead.map(stringValue=>({stringValue}))}}]}}])}}
 
 /* ---- bookings from Qisma: only the unit, the dates and the platform are copied ---- */
@@ -77,7 +77,11 @@ async function askSync(env,idToken){const uid=await caller(env,idToken);if(!uid)
 
 export async function clean(env,now=Date.now()){const d=await db(env);
  const old=await d.query({select:{fields:[{fieldPath:'__name__'}]},from:[{collectionId:'photos'}],where:{fieldFilter:{field:{fieldPath:'t'},op:'LESS_THAN',value:{integerValue:String(now-DAYS*DAY)}}},limit:450});
- if(old.length){const r=await d.commit(old.map(x=>({delete:x.name})));if(!r.ok)throw Error('delete '+r.status)}return old.length}
+ if(old.length){const r=await d.commit(old.map(x=>({delete:x.name})));if(!r.ok)throw Error('delete '+r.status)}
+ // notices disappear from the app after 12 hours; here they are deleted for good
+ const users=await d.query({select:{fields:[{fieldPath:'__name__'}]},from:[{collectionId:'users'}],limit:18});
+ for(const to of['boss',...users.map(u=>u.name.split('/').pop())]){const n=await d.query({select:{fields:[{fieldPath:'__name__'}]},from:[{collectionId:'items'}],where:{fieldFilter:{field:{fieldPath:'t'},op:'LESS_THAN',value:{integerValue:String(now-432e5)}}},limit:300},'/inbox/'+to);if(n.length)await d.commit(n.map(x=>({delete:x.name})))}
+ return old.length}
 
 export default{
  async fetch(q,own){const env={...PUBLIC,...own},h={'access-control-allow-origin':env.SITE,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST'};

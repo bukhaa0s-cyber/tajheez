@@ -57,7 +57,7 @@ const cloud=(()=>{
  addEventListener('pagehide',()=>{if(timer)flush()});
 
  /* ---- incoming ---- */
- let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pick)late=1;else draw(true)})};
+ let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pick)late=1;else{c.follow();draw(true)}})};
  /* while the camera is open the page is not redrawn, so the photo always comes back to the right box */
  let pick=0,late=0;const back=()=>{pick=0;if(late){late=0;paint()}};
  c.picking=(el,f)=>{pick=1;el.onchange=e=>{if(!app.contains(el))f(e);back()};el.oncancel=back;const seen=()=>{if(!document.hidden){removeEventListener('focus',seen);document.removeEventListener('visibilitychange',seen);setTimeout(back,3000)}};addEventListener('focus',seen);document.addEventListener('visibilitychange',seen)};
@@ -77,6 +77,14 @@ const cloud=(()=>{
  c.sound=l=>{const t=T[l],ios=/iPhone|iPad/.test(navigator.userAgent);return `<section class="panel" id="snd"><h2>${t.sndT}</h2><p class="m">${t.sndP}</p><button class="btn alt" data-a="chime">${t.sndGo}</button>${ios?`<p class="m">${t.sndI}</p>`:`<p class="m">${t.sndA}</p><a class="link" href="ring.mp3" download="tajheez-ringtone.mp3">${t.sndD}</a>`}</section>`};
  const named=x=>({title:boss()?BN[x.k]:T[S.lang][x.k],body:x.n||''});
  function alertNow(x){if(VAPID_KEY||typeof Notification==='undefined'||Notification.permission!=='granted')return;const m=named(x);navigator.serviceWorker?.ready.then(r=>r.showNotification(m.title,{body:m.body,icon:'icon-192.png',dir:'auto'}))}
+ /* a tapped phone notice: sw.js leaves what was tapped, and the page opens its place once the data is here */
+ let want=null;const tray=()=>navigator.serviceWorker?.getRegistration?.().then(r=>r?.getNotifications?.()).then(L=>L?.forEach(n=>n.close())).catch(()=>{});
+ const tapped=async()=>{try{const k=await caches.open('tap'),r=await k.match('tap');if(!r)return;await k.delete('tap');const x=await r.json();if(Date.now()-x.at<12e4){want={...x,till:Date.now()+2e4};paint()}}catch(e){}};
+ c.follow=()=>{if(!want||!ready||S.ed)return;const L=inboxAll(),same=L.filter(x=>x.n===want.body||x.n&&want.body.startsWith(x.n)),x=want.id&&L.find(x=>x._id===want.id)||same.find(x=>named(x).title===want.title)||L.find(x=>named(x).title===want.title)||same[0];
+  if(x&&goTo(x)){want=null;return paint()}
+  if(Date.now()>want.till){want=null;if(!S.bell){act.bell();paint()}}else setTimeout(paint,700)};
+ const inboxAll=()=>S.role==='boss'?S.inbox.boss:S.inbox.work;
+ addEventListener('visibilitychange',()=>{if(!document.hidden){tapped();setTimeout(tapped,900)}});navigator.serviceWorker?.addEventListener('message',tapped);
  let opened='',seenAt=0;
  function open(m){const key=m.r+m.st;if(opened===key)return;opened=key;subs.splice(1).forEach(f=>f());base={};ready=m.st==='on';
   S.units=[];S.issues=[];S.log=[];S.low=[];S.outs=[];S.inbox={boss:[],work:[]};S.role=m.r==='work'?'work':'boss';if(!ready)return;
@@ -119,7 +127,7 @@ const cloud=(()=>{
   unlock:v=>{user(v).st='on';S.msg='رجع حساب '+user(v).name},accept:v=>{user(v).st='on';S.msg='صار '+user(v).name+' من الفريق'},reject:v=>{user(v).st='off'},
   who:v=>{const u=cur();if(u.who===v)return;u.who=v;if(u.st!=='review')tell('work',newK(u),u.id)},
   lang:v=>{S.lang=v;me().lang=v},
-  bell:()=>{const b=!S.bell;clean2();S.bell=b?1:0;if(b){inboxSeen()}},
+  bell:()=>{const b=!S.bell;clean2();S.bell=b?1:0;if(b){inboxSeen();tray()}},
   ok:v=>{const u=cur();u.sup[v]='ok';S.low=S.low.filter(x=>!(x.k===v&&x.u===u.id));if(!boss())db.doc(`low/${u.id}_${v}`).delete().catch(fail)},
   no:v=>{const u=cur();if(u.sup[v]==='out')return;u.sup[v]='out';db.doc(`low/${u.id}_${v}`).set({k:v,u:u.id}).catch(fail);tell('boss','low',u.id)},
   notif:()=>{Notification.requestPermission().then(p=>{if(p==='granted')token();draw()})},
@@ -139,6 +147,6 @@ const cloud=(()=>{
  c.start=()=>{navigator.serviceWorker?.register('sw.js').catch(()=>{});
   if(FIREBASE_CONFIG.apiKey==='PASTE_HERE'){c.boot=false;app.innerHTML='<section class="panel"><h2>باقي ربط Firebase</h2><p>أضف بيانات المشروع في الملف config.js.</p></section>';return}
   firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
-  draw();auth.onAuthStateChanged(u=>{signed(u);if(u&&typeof Notification!=='undefined'&&Notification.permission==='granted')setTimeout(token,4000)})};
+  draw();tapped();auth.onAuthStateChanged(u=>{signed(u);if(u&&typeof Notification!=='undefined'&&Notification.permission==='granted')setTimeout(token,4000)})};
  return c})();
 cloud.start();
