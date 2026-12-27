@@ -24,7 +24,7 @@ R("const c=e.target.dataset.c,p=e.target.dataset.p,u=cur();if(!u)return;","const
 R('${T[l].trF} <button data-a="retry">${T[l].retry}</button>','<a target="_blank" rel="noopener" href="https://translate.google.com/?sl=auto&tl=${l}&op=translate&text=${encodeURIComponent(n.txt)}">Google Translate</a>')
 cut("S.log.filter(x=>x.u===u.id).slice(2)","tell('work','nOk'","")
 cut(" if(!err&&f==='login'){","\n draw()});"," if(!err)await cloud.submit(f,n,t,p);")
-R("||T[l].noN}</section>`}","||T[l].noN}</section>${cloud.canAsk()?`<button class=\"btn\" data-a=\"notif\">${T[l].askN}</button>`:''}`}")
+R("||T[l].noN}</section>`}","||T[l].noN}</section>${cloud.canAsk()?`<button class=\"btn\" data-a=\"notif\">${T[l].askN}</button>`:''}${cloud.sound(l)}`}")
 R("function draw(){","let lastH='';\nfunction draw(quiet){")
 R(" app.innerHTML=`<div class=\"stack\"><div class=\"top\""," const html=`<div class=\"stack\"><div class=\"top\"")
 R("${inn&&S.role==='boss'?nav():''}`;\n","${inn&&S.role==='boss'?nav():''}`;\n if(quiet===true&&!moved&&html===lastH)return; // nothing visible changed: leave the page alone\n app.innerHTML=lastH=html;\n")
