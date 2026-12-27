@@ -57,7 +57,7 @@ const cloud=(()=>{
  addEventListener('pagehide',()=>{if(timer)flush()});
 
  /* ---- incoming ---- */
- let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pick)late=1;else{c.follow();draw(true)}})};
+ let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pick)late=1;else{c.follow();draw(true);translateNew()}})};
  /* while the camera is open the page is not redrawn, so the photo always comes back to the right box */
  let pick=0,late=0;const back=()=>{pick=0;if(late){late=0;paint()}};
  c.picking=(el,f)=>{pick=1;el.onchange=e=>{if(!app.contains(el))f(e);back()};el.oncancel=back;const seen=()=>{if(!document.hidden){removeEventListener('focus',seen);document.removeEventListener('visibilitychange',seen);setTimeout(back,3000)}};addEventListener('focus',seen);document.addEventListener('visibilitychange',seen)};
@@ -122,7 +122,7 @@ const cloud=(()=>{
   syncQ:()=>{call({sync:1}).then(()=>{S.msg='انفحصت حجوزات قسمة الآن';paint()})},
   uninv:v=>{db.doc('invites/'+v).delete().then(()=>{S.msg='انلغت الدعوة';paint()}).catch(fail)},
   google:()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});auth.signInWithPopup(p).catch(e=>{if(/popup-blocked|not-supported/.test(e.code))return auth.signInWithRedirect(p);if(!/popup-closed|cancelled/.test(e.code)){err=code(e);draw()}})},
-  exit:()=>{flush();auth.signOut()},ask:v=>{sure=v;shown=null},
+  exit:()=>{flush();said={};localStorage.removeItem('tajheez-tr');auth.signOut()},ask:v=>{sure=v;shown=null},
   lock:v=>{const x=user(v);if(x.r!=='work'&&me().r!=='owner')return;x.st='off';sure=0;const n=S.units.filter(u=>u.who===x.id&&u.st!=='ready');n.forEach(u=>u.who=null);S.units.forEach(u=>{if(u.team)u.team=u.team.filter(i=>i!==x.id)});S.msg='أُوقف حساب '+x.name+(n.length?'. اختر عامل ثاني لمهامه من صفحة الشقق':'')},
   unlock:v=>{user(v).st='on';S.msg='رجع حساب '+user(v).name},accept:v=>{user(v).st='on';S.msg='صار '+user(v).name+' من الفريق'},reject:v=>{user(v).st='off'},
   who:v=>{const u=cur();if(u.who===v)return;u.who=v;if(u.st!=='review')tell('work',newK(u),u.id)},
@@ -142,7 +142,17 @@ const cloud=(()=>{
   return Notification.permission==='default'?box(t.pushOn,`<button class="btn" data-a="notif">${t.askN}</button>`):Notification.permission==='denied'?box(t.pushNo):''};
  c.canAsk=()=>typeof Notification!=='undefined'&&'serviceWorker'in navigator&&Notification.permission==='default';
  async function token(){if(!VAPID_KEY||!firebase.messaging?.isSupported?.())return;try{const t=await firebase.messaging().getToken({vapidKey:VAPID_KEY,serviceWorkerRegistration:await navigator.serviceWorker.ready});if(t)await db.doc('users/'+uid).update({tok:firebase.firestore.FieldValue.arrayUnion(t)})}catch(e){console.error(e)}}
- batch=async()=>{}; // free text is translated by functions/index.js when it is deployed; until then a Google Translate link shows
+ /* what others wrote is translated as it arrives, by worker/, and kept on this phone; the saved message always stays as it was written */
+ let said={},busy={},failed={},tq=0;try{said=JSON.parse(localStorage.getItem('tajheez-tr'))||{}}catch(e){}
+ const tk=(n,l)=>l+'|'+n.txt;c.said=(n,l)=>({t:n.tr[l]||said[tk(n,l)],fail:!!failed[tk(n,l)]});
+ batch=async(ns,l,force)=>{if(!PUSH_URL||!auth.currentUser||!ready||l!==(boss()?'ar':S.lang))return; // each phone translates only what its owner reads
+  const L=[...new Set(ns.filter(n=>n&&n.txt&&n.from!==l&&!n.tr[l]).map(n=>n.txt))].filter(x=>{const k=l+'|'+x;return!said[k]&&!busy[k]&&(force||!failed[k]||failed[k].n<4&&Date.now()-failed[k].t>3e4)&&x.length<=1500}).slice(-20);
+  if(!L.length)return;const ks=L.map(x=>l+'|'+x);ks.forEach(k=>{busy[k]=1;if(force)delete failed[k]});
+  try{const r=await fetch(PUSH_URL,{method:'POST',headers:{authorization:'Bearer '+await auth.currentUser.getIdToken(),'content-type':'application/json'},body:JSON.stringify({tr:{to:l,texts:L}})}),{t}=await r.json();if(!t||t.length!==L.length)throw 0;
+   ks.forEach((k,i)=>{said[k]=t[i];delete failed[k]});const all=Object.keys(said);all.slice(0,-400).forEach(k=>delete said[k]);try{localStorage.setItem('tajheez-tr',JSON.stringify(said))}catch(e){}}
+  catch(e){ks.forEach(k=>failed[k]={n:(failed[k]?.n||0)+1,t:Date.now()});setTimeout(paint,31e3)}
+  ks.forEach(k=>delete busy[k]);paint()};
+ const translateNew=()=>{if(ready&&me()?.st==='on'&&!document.hidden){clearTimeout(tq);tq=setTimeout(()=>sync(),50)}};
 
  c.start=()=>{navigator.serviceWorker?.register('sw.js').catch(()=>{});
   if(FIREBASE_CONFIG.apiKey==='PASTE_HERE'){c.boot=false;app.innerHTML='<section class="panel"><h2>باقي ربط Firebase</h2><p>أضف بيانات المشروع في الملف config.js.</p></section>';return}
