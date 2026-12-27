@@ -57,10 +57,7 @@ const cloud=(()=>{
  addEventListener('pagehide',()=>{if(timer)flush()});
 
  /* ---- incoming ---- */
- let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(pick)late=1;else{c.follow();draw(true);translateNew()}})};
- /* while the camera is open the page is not redrawn, so the photo always comes back to the right box */
- let pick=0,late=0;const back=()=>{pick=0;if(late){late=0;paint()}};
- c.picking=(el,f)=>{pick=1;el.onchange=e=>{if(!app.contains(el))f(e);back()};el.oncancel=back;const seen=()=>{if(!document.hidden){removeEventListener('focus',seen);document.removeEventListener('visibilitychange',seen);setTimeout(back,3000)}};addEventListener('focus',seen);document.addEventListener('visibilitychange',seen)};
+ let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;c.follow();draw(true);camera.refresh();translateNew()})};
  function take(kind,docs,make){if(flush().has(kind))return; // our own newer change is on its way back
   for(const p in base)if(p.startsWith(kind+'/'))delete base[p];
   S[kind]=docs.map(d=>{const o=d.data();for(const m of sent)Object.assign(o,JSON.parse(js(m[`${kind}/${d.id}`]||{})));base[`${kind}/${d.id}`]=JSON.parse(js(o));return make(o,d.id)});paint()}

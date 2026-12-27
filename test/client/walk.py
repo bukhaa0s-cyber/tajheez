@@ -24,7 +24,7 @@ def auth(src,op,m,p):
   return{'uid':AU[m][1]} if m in AU and AU[m][0]==p else{'code':'auth/invalid-credential'}
 todo=[];rings=[]
 with sync_playwright() as pw:
-  exe=(glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome')+[None])[0];b=pw.chromium.launch(executable_path=exe)
+  exe=(glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome')+[None])[0];b=pw.chromium.launch(executable_path=exe,args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
   def pump(n=3):
     for _ in range(n):
       pages[0].wait_for_timeout(260)
@@ -77,13 +77,23 @@ with sync_playwright() as pw:
   o.click('#left');pump();assert DB[uk]['gone']>0 and sorted(kinds())==['nOut','nSoon'] and w.locator('[data-a=begin]').count()==1;o.click('.back');pump()
   assert 'شقة 5' in T(w) and 'شقة 5' not in T(x) and 'شقة 5' in (s.click('[data-a=tab][data-v=units]') or T(s))
   # worker: entry report, then the work
-  photo=lambda i,p=None:((p or w).set_input_files(f'[id="p-{i}"]',P),pump(1))
+  def photo(i,p=None,n=2,shut='#camx'):
+    p=p or w;p.click(f'[id="p-{i}"]');p.wait_for_selector('.shot:not([disabled])')
+    for _ in range(n):p.click('#shot');p.wait_for_timeout(60)
+    p.click(shut);pump(1);assert p.locator('#cam').count()==0
   w.click(f'[data-a=begin][data-v="{u}"]');pump()
   photo('in:'+sid[0]);w.click(f'#cb-{sid[0]}');w.click(f'#dy-{sid[0]}-0-leak');photo(f'dm:{sid[0]}:0')
   # a message arrives while the camera is open: the photo must still land
-  with w.expect_file_chooser() as fc:w.click(f'[id="p-in:{sid[1]}"]',force=True)
-  DB[uk]['name']='شقة 5 ب';pump(2);fc.value.set_files(P);pump(3);assert str(DB[uk]['ins'][sid[1]]['ph']).startswith('ph:') and 'شقة 5 ب' in T(w)
-  for z in sid[1:]:photo('in:'+z);w.click('#ck-'+z)
+  w.click(f'[id="p-in:{sid[1]}"]');w.wait_for_selector('.shot:not([disabled])');y0=w.evaluate('scrollY');w.click('#shot')
+  DB[uk]['name']='شقة 5 ب';pump(2);w.click('#shot');pump(3);w.screenshot(path=out/'cam.png')
+  assert w.inner_text('.cn')=='2/5' and w.locator('.cok:visible').count()==1
+  for _ in range(4):w.click('#shot',force=True);w.wait_for_timeout(60)
+  assert w.inner_text('.cn')=='5/5';w.click('[data-d="4"]');assert w.inner_text('.cn')=='4/5';w.click('.cok');assert abs(w.evaluate('scrollY')-y0)<3 and w.evaluate("document.activeElement.id")=='p-in:'+sid[1];pump(3)
+  q=DB[uk]['ins'][sid[1]]['ph'];assert len(q)==4 and len(set(q))==4 and all(z.startswith('ph:') and 'photos/'+z[3:] in DB for z in q) and 'شقة 5 ب' in T(w),q
+  # one photo is not enough for the report
+  photo('in:'+sid[2],n=1);w.click('#rgo');pump();assert DB[uk]['rpt'] is None and '(1/2)' in w.inner_text('#need'),w.inner_text('#need');w.evaluate('S.show=0')
+  for z in sid[2:]:photo('in:'+z)
+  for z in sid[1:]:w.click('#ck-'+z)
   w.click('#rgo');pump();assert DB[uk]['rpt'],T(w)
   assert any(v.get('k')=='report' for v in DB.values()),'no report notice'
   o.click('[data-a=bell]');pump();assert 'وصل تقرير الدخول' in T(o);o.screenshot(path=out/'f3.png');o.click('.back');pump()
@@ -92,7 +102,7 @@ with sync_playwright() as pw:
   def fill(p=None):
     q=p or w
     for i in range(q.locator('[data-c]').count()):q.locator('[data-c]').nth(i).check()
-    for i in q.evaluate("[...document.querySelectorAll('[data-p]')].map(x=>x.dataset.p)"):
+    for i in q.evaluate("[...document.querySelectorAll('[data-a=cam]')].map(x=>x.dataset.v)"):
       if i!='iss':photo(i,q)
     for k in['tissue','toilet','shampoo','soap']:
       if q.locator('#ok-'+k).count():q.click('#ok-'+k)
