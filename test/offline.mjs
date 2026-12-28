@@ -27,7 +27,7 @@ await p.click('#rgo');await shoot(p,'s1');await p.click('#al-s1');await p.waitFo
 [c,p]=await open(true);await p.waitForSelector('[data-a=begin]');await p.waitForTimeout(3500);await p.locator('.top .acts button').last().click();await p.waitForTimeout(500);a.equal(await p.locator('#login').count(),0,'logging out is refused while something is not sent');
 // the internet is back
 down=false;await c.setOffline(false);
-const ok=await wait(async()=>{const f=(await get('units/7')).fields;return f.st.stringValue==='doing'&&f.rpt.mapValue&&f.ph.mapValue?.fields?.s1});a.ok(ok,'work did not reach the server');
+const ok=await wait(async()=>{const f=(await get('units/7')).fields;return f.st.stringValue==='doing'&&f.rpt.mapValue&&f.done.arrayValue.values?.some(x=>x.stringValue==='s1.all')}) /* the last thing done offline: saved changes arrive in order */;a.ok(ok,'work did not reach the server');
 const f=(await get('units/7')).fields,ph=[...f.ins.mapValue.fields.s1.mapValue.fields.ph.arrayValue.values,...f.ph.mapValue.fields.s1.arrayValue.values].map(x=>x.stringValue.slice(3));a.equal(ph.length,4);
 for(const id of ph)a.ok(await wait(async()=>(await get('photos/'+id)).fields?.d.stringValue.length>3000),'photo '+id);
 a.ok(f.done.arrayValue.values.some(x=>x.stringValue==='s1.all'));a.ok(await wait(()=>rings.some(r=>r.to==='boss')),'the supervisor gets the phone notice after the internet is back');
