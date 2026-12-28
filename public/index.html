@@ -304,7 +304,7 @@ const notes=()=>[...S.units.flatMap(u=>u.chat.map(c=>[c.by,c.n])),...S.issues.ma
 const sync=force=>{const l=S.role==='boss'?'ar':S.lang;batch(notes().filter(x=>x[0]!==S.role).map(x=>x[1]),l,force)};
 const secs=v=>`${Math.floor(v/60)}:${String(Math.round(v%60)).padStart(2,'0')}`,play=(v,x)=>`<button type="button" class="aud" data-a="hear" data-v="${esc(v)}" aria-label="${T[S.role==='boss'?'ar':S.lang].voiceM}">▶ <bdi dir="ltr">${secs(x||0)}</bdi></button>`;
 const vox=(n,l)=>play(n.v,n.s)+(n.txt?text({...n,v:null},l):cloud.vox(n,l));
-const mic=(id,d)=>d?.v?`<div class="top">${play(d.v,d.s)}<button type="button" class="link" data-a="unmic" data-v="${id}" aria-label="×">✕</button></div>`:`<button type="button" class="btn alt" id="mic-${id}" data-a="mic" data-v="${id}">🎤 ${T[S.role==='boss'?'ar':S.lang].rec}</button>`;
+const mic=(id,d)=>d?.v?`<div class="top">${play(d.v,d.s)}<button type="button" class="link" data-a="unmic" data-v="${id}" aria-label="×">✕</button></div>`:`<button type="button" class="btn alt" id="mic-${id}" data-a="mic" data-v="${id}">🎤 ${T[S.role==='boss'?'ar':S.lang].rec}</button>${S.role==='work'&&S.lang==='am'?'<span class="m">የድምፅ መልዕክት አይተረጎምም። እንዲተረጎም ይጻፉ።</span>':''}`;
 const text=(n,l)=>{if(n.v)return vox(n,l);const x=cloud.said(n,l);return n.from===l?esc(n.txt):x.t?`<span dir="auto">${esc(n.txt)}</span><span class="tl" dir="auto">${esc(x.t)}</span>`:`<span dir="auto">${esc(n.txt)}</span><span class="o">${x.fail?`${T[l].trF} <button data-a="retry">${T[l].retry}</button>`:T[l].trW}</span>`};
 const pics=(p,a)=>{const L=arr(p);return L.length<2?(typeof L[0]==='string'?`<button class="pcs" data-a="see">${pic(L[0],a)}</button>`:pic(p,a)):`<button class="pcs" data-a="see">${pic(L[0],a)}<span class="few">${L.slice(1).map(p=>`<img src="${img(p)}" alt="${a}">`).join('')}</span></button>`};
 const pic=(p,a)=>typeof p==='string'?`<img class="pic" src="${img(p)}" alt="${a}">`:'<div class="pic">صورة العامل هنا</div>';
@@ -657,6 +657,6 @@ function start(d){let o=d?.v===2?d:null;
  o.show=0;o.ed??=null;o.nx??='16:00';
  S=o;notes().forEach(([,n])=>{if(n)for(const k in n.st)if(n.st[k]==='wait')n.st[k]='fail'});draw()}
 </script>
-<script src="cloud.js?v=4955c7ac89"></script>
+<script src="cloud.js?v=3878fffbe8"></script>
 </body>
 </html>
