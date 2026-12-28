@@ -18,6 +18,12 @@ body='''
   o.screenshot(path=out/'o1.png',full_page=True);o.click('[data-a=edit]');assert o.locator('#b-W1').count()==0;o.click('#b-W2');o.click('[data-a=saveU]');pump();assert DB['units/1']['alt']=='W2'
   o.click('.back');o.click('[data-a=tab][data-v=issues]');assert 'تنظيف فلتر المكيف' in T(o);o.screenshot(path=out/'o2.png');o.click('[data-a=cared]');pump();assert DB['units/1']['care']['acf']['d']==D(45) and 'صيانة حان' not in T(o)
   o.click('[data-a=tab][data-v=buy]');o.click('[data-a=sk][data-v="1"]');o.fill('[id="st:1:sets:n"]','٢');o.fill('[id="st:1:soap:n"]','5');o.fill('[id="st:1:soap:use"]','2');pump();assert DB['units/1']['stock']=={'sets':{'use':1,'min':1,'n':2},'soap':{'use':2,'min':1,'n':5}},DB['units/1']['stock'];o.screenshot(path=out/'o3.png',full_page=True)
+  # a tab always opens its page, also over the notices, a unit page or the add page; a half-written unit is kept
+  for opener in('[data-a=bell]','[data-a=newU]'):
+    for tab,word in(('issues','الأعطال'),('buy','المخزون'),('units','الشقق')):
+      o.click(opener);assert o.inner_text('h1')!=word;o.click(f'[data-a=tab][data-v={tab}]');assert o.inner_text('h1')==word,(opener,tab,o.inner_text('h1'))
+  o.click('[data-a=open][data-v="1"]');o.click('[data-a=tab][data-v=units]');assert o.inner_text('h1')=='الشقق'
+  o.click('[data-a=newU]');o.fill('[id="e:name"]','شقة جديدة');o.click('[data-a=tab][data-v=buy]');o.click('[data-a=newU]');assert o.input_value('[id="e:name"]')=='شقة جديدة';o.click('.back');o.click('[data-a=newU]');assert o.input_value('[id="e:name"]')=='';o.click('[data-a=tab][data-v=units]')
   # guest leaves; nobody answers; the worker accepts
   o.click('[data-a=tab][data-v=units]');o.click('[data-a=bout]');pump();U=DB['units/1'];assert U['sent']>0 and U['ack']==0 and U['who']=='' and 'بانتظار الاستلام' in T(o)
   assert w.locator('[data-a=got]').count()==1 and w.locator('[data-a=begin]').count()==1;w.screenshot(path=out/'o4.png')
@@ -64,6 +70,7 @@ body='''
   o.unroute('https://push.test/**');o.route('https://push.test/**',push)
   o.click('[data-a=tab][data-v=team]');pump(3);assert 'Omran' in o.inner_text('#month') and bk==['list'],(bk,o.inner_text('#month'));o.screenshot(path=out/'o9.png',full_page=True)
   o.click('[data-a=mon][data-v="1"]');pump();assert 'Omran' not in o.inner_text('#month') or True
+  o.click('[data-a=bell]');o.click('[data-a=tab][data-v=team]');assert o.inner_text('h1')=='الفريق'
   o.click('[data-a=bkNow]');pump();o.click('[data-a=bkBack]');pump();assert 'شقة محذوفة' in T(o);o.screenshot(path=out/'o10.png',full_page=True);o.click('[data-a=bkYes]');pump();assert DB['units/9']['name']=='شقة محذوفة' and DB['units/9']['st']=='ready' and DB['units/1']['name']=='Homey Inn'
   # internet lost: the worker is told, and cannot log out while something is unsent
   w.click('[data-a=got]');pump();w.context.set_offline(True);w.wait_for_timeout(300);assert w.locator('.alert[role=status]').count()==1;w.screenshot(path=out/'o11.png');w.context.set_offline(False);w.wait_for_timeout(300);assert w.locator('.alert[role=status]').count()==0

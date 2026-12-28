@@ -457,6 +457,8 @@ function draw(){
  last=k;save();
 }
 const clean=()=>{S.show=0;S.st=0;S.stOk=0;speech.stop();recorder.close();S.ed=null;sure=0;err='';S.open=null;S.bell=0;S.draft='';S.rj=[];S.rjNote='';S.iss={type:'',ph:null,txt:''}};
+/* leaving a half-written unit page for another tab keeps it: opening the same page again brings it back */
+let kept=null;const stash=()=>{const e=S.ed;if(e&&(e.id||e.spaces.length||(e.inp['e:name']||'').trim()))kept=e},back0=id=>{if(kept?.id!==id)return;S.ed=kept;kept=null;S.msg='رجعت لك اللي كتبته وما حفظته'};
 const uid=()=>Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36),es=id=>S.ed.spaces.find(x=>x.id===id),toNeed=()=>setTimeout(()=>document.getElementById('need')?.scrollIntoView({block:'center'}));
 const U=v=>S.units.find(x=>String(x.id)===String(v)),setAll=(u,x,on)=>{const k=x+'.all';u.done=u.done.filter(y=>y!==k);if(on)u.done.push(k)};
 const snap=i=>JSON.parse(JSON.stringify({type:i.type,pl:i.pl||'',ph:i.ph??null,t:i.t,n:i.n||null,b:i.b||0,late:i.late||0,what:i.what||''})),fromTask=u=>S.issues.filter(i=>i.u===u.id&&i.t>=(u.asked||u.t0||0)).map(snap);
@@ -477,7 +479,7 @@ const act={
  sk:v=>{S.sk=String(S.sk)===v?null:v},wash:v=>{const[a,k]=v.split('|'),u=U(a),x=u.stock[k];u.stock={...u.stock,[k]:{...x,n:(+x.n||0)+(+x.w||0),w:0}}},
  mon:v=>{S.mo=Math.max(0,Math.min(11,(S.mo||0)+ +v))},
  claim:v=>{const c=claimOf(v);if(!c){S.msg='ما فيه تلفيات مسجلة لهذه المرة';return}S.msg='جاري تجهيز الملف…';makeClaim(c).catch(e=>{console.error(e);S.msg='ما قدرت أجهز الملف. تأكد من النت وحاول مرة ثانية.';draw()})},
- edit:v=>{const u=S.units.find(x=>x.id===+v);clean();S.ed={id:u.id,q:u.q||null,team:teamOf(u),alt:u.alt||null,spaces:JSON.parse(JSON.stringify(u.spaces)),inp:{'e:name':u.name,'e:co':u.co||'12:00','e:ci':u.ci||'16:00'}};u.spaces.forEach(x=>{if(x.name)S.ed.inp['e:n-'+x.id]=x.name.txt})},newU:()=>{clean();S.tab='units';S.ed={id:0,q:null,team:[],spaces:[],inp:{'e:co':'12:00','e:ci':'16:00'}}},
+ edit:v=>{const u=S.units.find(x=>x.id===+v);clean();S.ed={id:u.id,q:u.q||null,team:teamOf(u),alt:u.alt||null,spaces:JSON.parse(JSON.stringify(u.spaces)),inp:{'e:name':u.name,'e:co':u.co||'12:00','e:ci':u.ci||'16:00'}};u.spaces.forEach(x=>{if(x.name)S.ed.inp['e:n-'+x.id]=x.name.txt});back0(u.id)},newU:()=>{clean();S.tab='units';S.ed={id:0,q:null,team:[],spaces:[],inp:{'e:co':'12:00','e:ci':'16:00'}};back0(0)},
  tpl:v=>{S.ed.spaces=[...Array(+v===3?3:1).fill('bed'),...Array(+v===3?2:1).fill('bath'),'kitchen',...(v==='1'?[]:['living'])].map(t=>mk('s'+uid(),t))},
  addS:v=>{S.ed.spaces.push(mk('s'+uid(),v))},askS:v=>{sure=v},delS:v=>{S.ed.spaces=S.ed.spaces.filter(x=>x.id!==v);sure=0},
  addG:v=>{const[a,k]=v.split('|');es(a).things.push({id:'g'+uid(),k,q:1})},qty:v=>{const[a,g,d]=v.split('|'),x=es(a),y=x.things.find(z=>z.id===g);y.q+=+d;if(y.q<1)x.things=x.things.filter(z=>z!==y)},
@@ -491,7 +493,7 @@ const act={
  cond:v=>{const[a,k]=v.split('|'),u=cur(),i=gi(u,a);go(u);i.ok=k;i.dm=k==='bad'?(i.dm.length?i.dm:[{type:'',ph:null,txt:''}]):[]},dtype:v=>{const[a,j,k]=v.split('|');gi(cur(),a).dm[j].type=k},dmore:v=>{gi(cur(),v).dm.push({type:'',ph:null,txt:''})},
  rsend:()=>{const u=cur();if(missing(u)){S.show=1;toNeed();return}let bad=0;const ns=[];u.spaces.forEach(x=>gi(u,x.id).dm.forEach(d=>{bad++;const n=said0(d);ns.push(n);u.rep.push({type:d.type,b:1});S.issues.unshift({id:Date.now()+bad,u:u.id,bk:u.bk||null,type:d.type,b:1,pl:sname(u,x,'ar'),ph:d.ph,t:Date.now(),n});d.ph=null;d.v=null}));
   u.rpt={t:Date.now(),bad};S.show=0;last='';S.msg=T[S.lang].rOk;tell('boss','report',u.id,u.name+'، '+(bad?(bad===1?'ضرر واحد':bad===2?'ضررين':bad+' أضرار'):'كل شيء سليم'));batch(ns,'ar')},
- quick:v=>enter(user(+v)),exit:()=>{clean();S.me=null;S.page='in';err='';shown=null},page:v=>{S.page=v;err='';pin=''},flang:v=>{S.f.lang=v},lang:v=>{S.lang=v;me().lang=v},tab:v=>{S.tab=v;err='';shown=null;sure=0;S.f.name=S.f.tel=''},
+ quick:v=>enter(user(+v)),exit:()=>{kept=null;clean();S.me=null;S.page='in';err='';shown=null},page:v=>{S.page=v;err='';pin=''},flang:v=>{S.f.lang=v},lang:v=>{S.lang=v;me().lang=v},tab:v=>{stash();clean();S.tab=v;err='';shown=null;sure=0;S.f.name=S.f.tel=''},
  uninv:v=>{S.inv=S.inv.filter(x=>x.id!==v);S.msg='انلغت الدعوة'},addR:v=>{S.add={lang:'ar',...S.add,r:v}},addL:v=>{S.add={r:'work',...S.add,lang:v}},
  ask:v=>{sure=+v;shown=null},lock:v=>{const x=user(+v);if(x.r!=='work'&&me().r!=='owner')return;x.st='off';sure=0;const n=S.units.filter(u=>u.who===x.id&&u.st!=='ready');n.forEach(u=>u.who=null);S.units.forEach(u=>{if(u.team)u.team=u.team.filter(i=>i!==x.id);if(u.alt===x.id)u.alt=null});S.msg='أُوقف حساب '+x.name+(n.length?'. اختر عامل ثاني لمهامه من صفحة الشقق':'')},
  unlock:v=>{const x=user(+v);x.st='on';S.msg='رجع حساب '+x.name},accept:v=>{const x=user(+v);x.st='on';S.msg='صار '+x.name+' من الفريق'},reject:v=>{S.users=S.users.filter(x=>x.id!==+v)},
@@ -500,7 +502,7 @@ const act={
  cam:v=>{camera.open(v);return true},see:(v,b)=>{viewer(b);return true},
  goN:v=>{const x=inbox().find(y=>nid(y)===v);if(!x)return;x.new=0;if(!goTo(x))S.msg={ar:'هذه المهمة ما عادت موجودة عندك',en:'This task is no longer on your list',am:'ይህ ሥራ ከእንግዲህ በዝርዝርዎ የለም',ur:'یہ کام اب آپ کی فہرست میں نہیں ہے',bn:'এই কাজটি আর আপনার তালিকায় নেই'}[S.role==='boss'?'ar':S.lang]},
  hideN:v=>hide(inbox().filter(x=>nid(x)===v)),hideAll:()=>hide(inbox()),
- bell:()=>{const b=!S.bell;clean();S.bell=b?1:0;if(b)inbox().forEach(x=>x.new=0)},
+ bell:()=>{const b=!S.bell;stash();clean();S.bell=b?1:0;if(b)inbox().forEach(x=>x.new=0)},
  begin:v=>{if(waiting(S.units.find(x=>x.id===+v)))return;clean();S.open=+v;const u=cur();u.who??=S.me;if(u.st==='dirty'){if(u.sent&&!u.ack)u.ack=Date.now();u.st='doing';if(u.redo||stay(u))go(u)}},
  say:()=>{const x=S.draft.trim();if(!x)return;const u=cur(),l=S.role==='boss'?'ar':S.lang,n=note(x,l);u.chat.push({by:S.role,n});S.draft='';tell(S.role==='boss'?'work':'boss',S.role==='boss'?'nMsg':'msg',u.id);ensure(n,S.role==='boss'?wl(u):'ar')},
  ok:v=>{const u=cur();u.sup[v]='ok';S.low=S.low.filter(x=>!(x.k===v&&x.u===u.id))},
