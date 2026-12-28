@@ -15,7 +15,7 @@ body='''
     p=_dev(w);p.unroute('https://push.test/**');p.route('https://push.test/**',api);return p
   o=go(dev());o.click('[data-a=google]');pump(3)
   DB['users/W1']={'r':'work','name':'Rafiq','tel':'w1@gmail.com','st':'on','lang':'bn','seen':now,'bell':0}
-  sp=[{'id':'s1','type':'bed','name':None,'off':[],'more':[{'id':'m1','n':{'txt':'سقي النبات','from':'ar','tr':{'bn':'গাছে পানি দিন'},'st':{}}}],'things':[{'id':'g0','k':'xpillow','q':2}]},{'id':'s2','type':'bath','name':None,'off':[],'more':[],'things':[{'id':'g0','k':'xwash','q':1}]},{'id':'s3','type':'kitchen','name':None,'off':[],'more':[],'things':[]},{'id':'s4','type':'living','name':None,'off':[],'more':[],'things':[]}]
+  sp=[{'id':'s1','type':'bed','name':None,'off':[],'more':[{'id':'m1','n':{'txt':'سقي النبات','from':'ar','tr':{'bn':'গাছে পানি দিন'},'st':{}}},{'id':'m2','n':{'txt':'سكّر الباب وتأكد إن القفل الذكي قفل','from':'ar','tr':{'bn':'দরজা বন্ধ করুন'},'st':{}}},{'id':'m3','n':{'txt':'عبّي الشاي','from':'ar','tr':{'bn':'চা ভরুন'},'st':{}},'st':3}],'things':[{'id':'g0','k':'xpillow','q':2}]},{'id':'s2','type':'bath','name':None,'off':[],'more':[],'things':[{'id':'g0','n':{'txt':'غسالة ونشافة','from':'ar','tr':{},'st':{}},'q':1}]},{'id':'s3','type':'kitchen','name':None,'off':[],'more':[],'things':[]},{'id':'s4','type':'living','name':None,'off':[],'more':[],'things':[]}]
   DB['units/1']={'kind':'turn','gone':1,'bk':None,'nd':None,'dmg':None,'rep':[],'back':0,'late':[],'spent':0,'ins':{},'rpt':None,'done':[],'ph':{},'sup':{},'scent':None,'chat':[],'redo':None,'t0':0,'t1':0,'id':1,'name':'Homey Inn','next':'','st':'ready','spaces':sp,'team':['W1'],'who':'','see':['W1'],'q':'q1','co':'13:00','ci':'17:00','bring':['shampoo','tissue']}
   DB['qisma/now']={'at':now,'ok':now,'units':[{'id':'q1','name':'Homey Inn'}],'list':[{'id':'b1','u':'q1','in':D(-2),'out':D(0),'p':'Booking'}]}
   DB['plan/W1']={'at':now,'list':[{'b':'b1','n':'Homey Inn','d':D(0),'t':'13:00','same':0},{'b':'b7','n':'Waha Grand','d':D(2),'t':'13:00','same':1}]};DB['stats/W1/m/'+D(0)[:7]]={'n':7,'first':6}
@@ -36,8 +36,8 @@ body='''
   # the order, whatever the room
   order=w.evaluate("steps(cur(),'bn').map(s=>s.ks.map(k=>k.split('.').pop()))");flat=[k for s in order for k in s];ix=flat.index
   assert order[0]==['vent','search','strip'] and order[1]==['washer','spray'],order
-  assert ix('spray')<ix('dishes')<ix('linen')<ix('arrange')<ix('dust')<ix('sanitize')<ix('towels')<ix('all')<ix('floor') and flat[-1]=='floor' and 'm1' in flat,flat
-  assert w.locator('[data-a=step]').count()==10 and w.locator('[data-c]').count()==3;w.screenshot(path=out/'s5.png',full_page=True)
+  assert ix('spray')<ix('dishes')<ix('linen')<ix('arrange')<ix('dust')<ix('sanitize')<ix('towels')<ix('all')<ix('floor')<ix('m2') and flat[-1]=='m2' and 'm3' in order[2] and 'm1' in order[3],order
+  assert w.locator('[data-a=step]').count()==11 and w.locator('[data-c]').count()==3;w.screenshot(path=out/'s5.png',full_page=True)
   # a finished step closes and the next one opens
   for k in('vent','search','strip'):w.click(f'[id="c-{k}"]')
   assert [e.get_attribute('data-c') for e in w.locator('[data-c]').all()]==['washer','s2.spray'],[e.get_attribute('data-c') for e in w.locator('[data-c]').all()];w.wait_for_timeout(500);w.screenshot(path=out/'s6.png')
@@ -45,7 +45,7 @@ body='''
   w.click('[data-a=step][data-v="4"]');assert w.locator('.ref').count()==1 and w.locator('[id="c-s1.linen"]').count()==1;w.screenshot(path=out/'s7.png');w.click('[data-a=step][data-v="1"]');assert w.locator('[data-c]:checked').count()==3;w.click('[data-a=step][data-v="1"]');assert w.locator('[data-c]').count()==0
   w.click('[data-a=step][data-v="2"]');w.click('[id="c-washer"]');w.click('[id="c-s2.spray"]');assert w.locator('[id="c-s3.dishes"]').count()==1
   # something left: the red list opens the right step
-  w.click('#fin');w.click('.todo >> nth=-1');assert w.locator('#s-good').count()==1
+  w.click('#fin');w.click('.todo >> nth=-2');assert w.locator('#s-good').count()==1
   # listening: no Bengali voice on this phone, so the app's own speaking program answers
   w.evaluate("window.__n=0;const s=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...a){window.__n++;window.__len=(window.__len||0)+this.buffer.duration;return s.apply(this,a)};0")
   has=w.evaluate("!!speech.voice('bn')");w.click('.spk.big >> nth=2');w.wait_for_function('window.__n>0',timeout=20000);assert w.locator('.spk.on').count()==1 and not has;w.click('.spk.on');assert w.locator('.spk.on').count()==0
