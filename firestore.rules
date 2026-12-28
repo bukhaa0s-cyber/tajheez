@@ -64,6 +64,9 @@ service cloud.firestore {
     }
     // bookings copied from Qisma by worker/ (no prices or guest names); supervisors mark who has left
     match /qisma/{id} { allow read: if boss(); }
+    // a worker's coming checkouts (unit, day and hour only, written by worker/) and the count of approved cleanings
+    match /plan/{id} { allow get: if worker() && request.auth.uid == id; }
+    match /stats/{id}/m/{month} { allow get: if boss() || (worker() && request.auth.uid == id); allow create, update: if boss(); }
     match /outs/{id} { allow read, create, delete: if boss(); }
     match /issues/{id} {
       allow read, update, delete: if boss();

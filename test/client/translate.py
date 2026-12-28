@@ -11,7 +11,7 @@ body='''
   def page():p=dev();p.unroute('https://push.test/**');p.route('https://push.test/**',tr);return go(p)
   o=page();o.click('[data-a=google]');pump(3);w=page();w.evaluate("window.__g={uid:'W1',email:'w@gmail.com',name:'W'}");w.click('[data-a=google]');pump(3);DB['users/W1'].update(st='on',lang='bn')
   DB['units/2']={'kind':'turn','gone':1,'bk':None,'nd':None,'dmg':None,'rep':[],'back':0,'late':[],'spent':0,'ins':{'s1':{'ph':None,'ok':'ok','dm':[]}},'rpt':{'t':now,'bad':0},'done':[],'ph':{},'sup':{},'scent':None,'chat':[],'redo':None,'t0':now,'t1':0,'id':2,'name':'Waha','next':'','st':'doing','spaces':[{'id':'s1','type':'bed','name':None,'off':[],'more':[{'id':'m1','n':{'txt':'سقي النباتات','from':'ar','tr':{},'st':{}}}],'things':[]}],'team':['W1'],'q':None,'co':'13:00','ci':'17:00','who':'W1','see':['W1']}
-  pump(5);w.wait_for_timeout(400);w.evaluate("act.open('2');draw()");o.evaluate("act.open('2');draw()");assert '<bn> سقي النباتات' in T(w),T(w)
+  pump(5);w.wait_for_timeout(400);w.evaluate("act.open('2');S.full=1;draw()");o.evaluate("act.open('2');draw()");assert '<bn> سقي النباتات' in T(w),T(w)
   w.fill('#draft','কল নষ্ট');w.click('[data-a=say]');pump(4);o.wait_for_timeout(500)
   say=o.locator('.say').last.inner_text();assert say.index('কল নষ্ট')<say.index('<ar> কল নষ্ট'),say;o.locator('#chat').screenshot(path=str(out/'tr.png'))
   o.fill('#draft','متى تخلص؟');o.click('[data-a=say]');pump(4);w.wait_for_timeout(500);assert '<bn> متى تخلص؟' in w.locator('.say').last.inner_text()

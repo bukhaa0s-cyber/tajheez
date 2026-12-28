@@ -1,5 +1,5 @@
 /* Links the screens in index.html to Firebase. The screens change S; this file sends what changed and brings in what others changed. */
-const EMPTY={v:2,show:0,ed:null,nx:'16:00',users:[],me:null,page:'in',f:{name:'',tel:'',lang:'ar'},to:null,role:'boss',lang:'ar',open:null,bell:0,tab:'units',msg:'',draft:'',kind:'turn',bk:{at:0,units:[],list:[]},outs:[],inv:[],log:[],rj:[],rjNote:'',iss:{type:'',ph:null,txt:''},units:[],issues:[],low:[],inbox:{boss:[],work:[]}};
+const EMPTY={v:2,show:0,ed:null,nx:'16:00',users:[],me:null,page:'in',f:{name:'',tel:'',lang:'ar'},to:null,role:'boss',lang:'ar',open:null,bell:0,tab:'units',msg:'',draft:'',kind:'turn',bk:{at:0,units:[],list:[]},outs:[],inv:[],log:[],rj:[],rjNote:'',iss:{type:'',ph:null,txt:''},units:[],issues:[],low:[],plan:[],mine:null,inbox:{boss:[],work:[]}};
 Object.assign(T.ar,{gIn:'الدخول بحساب Google',pushOn:'فعّل الإشعارات عشان توصلك المهام والتقارير والتطبيق مقفول.',pushIos:'عشان توصلك الإشعارات على الآيفون: افتح الصفحة في Safari، اضغط زر المشاركة، ثم "إضافة إلى الشاشة الرئيسية"، وافتح التطبيق من هناك.',pushNo:'الإشعارات مقفولة لهذا التطبيق. افتحها من إعدادات الجوال.',eMany:'محاولات كثيرة. انتظر دقائق وحاول مرة ثانية.',eNet:'ما فيه اتصال بالإنترنت.',eBad:'صار خطأ. حاول مرة ثانية.',askN:'تفعيل إشعارات الجوال',sndT:'صوت الإشعارات',sndP:'يشتغل لما يكون التطبيق مفتوح.',sndGo:'اسمع النغمة',sndA:'أندرويد والتطبيق مقفول: احفظ النغمة، ثم اضغط مطوّلاً على أيقونة التطبيق › معلومات التطبيق › الإشعارات، واخترها كصوت.',sndI:'آيفون والتطبيق مقفول: أبل ما تسمح لتطبيقات الويب بنغمة خاصة.',sndD:'احفظ النغمة'});
 Object.assign(T.en,{gIn:'Continue with Google',pushOn:'Turn on notifications so tasks reach you when the app is closed.',pushIos:'To get notifications on iPhone: open this page in Safari, tap Share, then "Add to Home Screen", and open the app from there.',pushNo:'Notifications are blocked for this app. Turn them on in your phone settings.',eMany:'Too many tries. Wait a few minutes.',eNet:'No internet connection.',eBad:'Something went wrong. Try again.',askN:'Turn on phone notifications',sndT:'Notification sound',sndP:'Plays while the app is open.',sndGo:'Play the sound',sndA:'Android, app closed: save the ringtone, then hold the app icon › App info › Notifications, and choose it as the sound.',sndI:'iPhone, app closed: Apple does not let web apps use their own sound.',sndD:'Save the ringtone'});
 Object.assign(T.ur,{gIn:'Google سے داخل ہوں',pushOn:'اطلاعات آن کریں تاکہ ایپ بند ہونے پر بھی کام کی خبر ملے۔',pushIos:'آئی فون پر اطلاعات کے لیے: یہ صفحہ Safari میں کھولیں، Share دبائیں، پھر "Add to Home Screen"، اور ایپ وہیں سے کھولیں۔',pushNo:'اس ایپ کی اطلاعات بند ہیں۔ فون کی سیٹنگز سے آن کریں۔',eMany:'بہت زیادہ کوششیں۔ چند منٹ بعد کوشش کریں۔',eNet:'انٹرنیٹ نہیں ہے۔',eBad:'کچھ غلط ہوا۔ دوبارہ کوشش کریں۔',askN:'فون کی اطلاعات آن کریں',sndT:'اطلاع کی آواز',sndP:'ایپ کھلی ہو تو یہ آواز بجتی ہے۔',sndGo:'آواز سنیں',sndA:'اینڈرائیڈ، ایپ بند ہو: رنگ ٹون محفوظ کریں، پھر ایپ آئیکن دبا کر رکھیں، App info، Notifications میں جا کر اسے آواز کے طور پر چنیں۔',sndI:'آئی فون، ایپ بند ہو: Apple ویب ایپس کو اپنی آواز کی اجازت نہیں دیتا۔',sndD:'رنگ ٹون محفوظ کریں'});
@@ -17,11 +17,11 @@ const cloud=(()=>{
 
  /* ---- photos: one document each, loaded only when shown ---- */
  const GONE='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120"><rect width="160" height="120" fill="#DAD6CB"/><text x="80" y="64" font-size="12" text-anchor="middle" fill="#151716">انحذفت بعد 3 شهور</text></svg>');
- c.img=p=>{if(!String(p).startsWith('ph:'))return p;const id=p.slice(3);if(photo[id])return photo[id];if(Date.now()-parseInt(id.split('_')[0],36)>90*864e5)return GONE;
+ c.img=p=>{if(!String(p).startsWith('ph:'))return p;const id=p.slice(3);if(photo[id])return photo[id];if(!id.startsWith('ref')&&Date.now()-parseInt(id.split('_')[0],36)>90*864e5)return GONE;
   if(!asked[id]){asked[id]=1;db.doc('photos/'+id).get().then(d=>{if(d.exists&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.data().d)){photo[id]=d.data().d;paint()}else setTimeout(()=>{asked[id]=0;paint()},5000)}).catch(()=>{asked[id]=0})}
   return 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='};
  /* one photo for the claim file: from this phone, or from the server */
- c.full=async p=>{if(!String(p).startsWith('ph:'))return p;const id=p.slice(3);if(photo[id])return photo[id];try{const d=await db.doc('photos/'+id).get();if(d.exists)return photo[id]=d.data().d}catch(e){}return null};
+ c.full=async p=>{if(!String(p).startsWith('ph:'))return p;const id=p.slice(3);if(photo[id])return photo[id];try{const d=await db.doc('photos/'+id).get();if(d.exists&&/^data:(image\/jpeg|audio\/(mp4|webm|ogg|mpeg));base64,/.test(d.data().d))return photo[id]=d.data().d}catch(e){}return null};
  /* Firestore keeps what was not sent yet on the phone, also after the app is closed; this only counts it, so nobody logs out too early */
  let out=0,since0=0,held=false;const track=p=>{if(!out++)since0=Date.now(),setTimeout(paint,6100);return p.finally(()=>{out--;if(!out)paint()})},pending0=()=>out>0||held;
  c.net=l=>{const off=navigator.onLine===false,slow=held||out>0&&Date.now()-since0>6e3;return off?`<p class="alert" role="status">${T[l].offl}</p>`:slow?`<p class="alert" role="status">${T[l].offW}</p>`:''};
@@ -29,7 +29,9 @@ const cloud=(()=>{
  const RK='tajheez-ring',rq=()=>{try{return JSON.parse(localStorage.getItem(RK))||[]}catch(e){return[]}},rset=f=>{try{localStorage.setItem(RK,JSON.stringify(f(rq()).slice(-40)))}catch(e){}};
  const settle=()=>{if(!db.waitForPendingWrites||!ready)return;const u=uid;let quick=0;const t=setTimeout(()=>{if(!quick){held=true;paint()}},2500);db.waitForPendingWrites().then(()=>{quick=1;clearTimeout(t);if(held){held=false;paint()}if(u===uid)rq().filter(x=>x[2]===u&&Date.now()-x[3]>4000).forEach(x=>ring(x[0],x[1]))}).catch(()=>{clearTimeout(t);held=false})};
  addEventListener('online',()=>{paint();settle()});addEventListener('offline',()=>paint());
- const store=(o,unit,w)=>{for(const k in o){const v=o[k];if(typeof v==='string'&&v.startsWith('data:image')){const id=Date.now().toString(36)+'_'+rid();photo[id]=v;asked[id]=1;w.set(db.doc('photos/'+id),{d:v,u:unit,by:uid,t:Date.now()});o[k]='ph:'+id}else if(v&&typeof v==='object')store(v,unit,w)}};
+ /* a reference photo (how the place should look) is not evidence: its date is set far ahead, so the 3-month cleaning leaves it */
+ const FAR=4102444800000;
+ const store=(o,unit,w,ref)=>{for(const k in o){const v=o[k];if(typeof v==='string'&&/^data:(image|audio)/.test(v)){const id=(ref?'ref':'')+Date.now().toString(36)+'_'+rid();photo[id]=v;asked[id]=1;w.set(db.doc('photos/'+id),{d:v,u:unit,by:uid,t:ref?FAR:Date.now()});o[k]='ph:'+id}else if(v&&typeof v==='object')store(v,unit,w,ref)}};
 
  /* ---- outgoing: compare with what the server last had, send only the changed fields ---- */
  const clean=(kind,o)=>{const d=JSON.parse(js(o));delete d._id;if(kind==='units'){d.see=d.who?[d.who]:boss()?o.team||[]:o.see||[];d.who=d.who||''}if(kind==='users')delete d.id;return d};
@@ -46,7 +48,8 @@ const cloud=(()=>{
  function flush(){
   clearTimeout(timer);timer=0;const wrote=new Set();if(!ready||!me())return wrote;
   const w=db.batch(),mine={},notes=[];let n=0;
-  S.units.forEach(u=>store({ph:u.ph,ins:u.ins},u.id,{set:(r,d)=>{track(r.set(d)).catch(fail)}}));
+  if(boss())S.units.forEach(u=>u.spaces.forEach(x=>x.ref&&store({r:x.ref},u.id,{set:(r,d)=>{track(r.set(d)).catch(fail)}},1)));
+  S.units.forEach(u=>store({ph:u.ph,ins:u.ins,chat:u.chat},u.id,{set:(r,d)=>{track(r.set(d)).catch(fail)}}));
   S.issues.forEach(i=>{if(!i._id)store(i,i.u,{set:(r,d)=>{track(r.set(d)).catch(fail)}})});
   const live=new Set();
   for(const[kind,path,o]of current()){const d=clean(kind,o);live.add(path);const old=base[path];
@@ -93,12 +96,13 @@ const cloud=(()=>{
  addEventListener('visibilitychange',()=>{if(!document.hidden){tapped();setTimeout(tapped,900)}});navigator.serviceWorker?.addEventListener('message',tapped);
  let opened='',seenAt=0;
  function open(m){const key=m.r+m.st;if(opened===key)return;opened=key;subs.splice(1).forEach(f=>f());base={};ready=m.st==='on';if(ready){settle();navigator.storage?.persist?.().catch(()=>{})}
-  S.units=[];S.issues=[];S.log=[];S.low=[];S.outs=[];S.inbox={boss:[],work:[]};S.role=m.r==='work'?'work':'boss';if(!ready)return;
+  S.units=[];S.issues=[];S.log=[];S.low=[];S.outs=[];S.plan=[];S.mine=null;S.inbox={boss:[],work:[]};S.role=m.r==='work'?'work':'boss';if(!ready)return;
   const unit=(o,id)=>({...o,who:o.who||null}),keep=(o,id)=>({...o,_id:id});
   if(boss()){on(db.collection('units'),q=>take('units',q.docs,unit));on(db.collection('issues'),q=>take('issues',q.docs.sort((a,b)=>b.data().t-a.data().t),keep));on(db.collection('low'),q=>take('low',q.docs,o=>o));
    on(db.collection('invites'),q=>{S.inv=q.docs.map(d=>({...d.data(),id:d.id}));paint()});on(db.collection('outs').where('t','>',Date.now()-5*864e5),q=>take('outs',q.docs,(o,id)=>({...o,id})));subs.push(db.doc('qisma/now').onSnapshot(d=>{if(d.exists){const x=d.data();S.bk={at:x.at,ok:x.ok||0,units:x.units||[],list:x.list||[]};paint()}},e=>console.error(e)));call({sync:1});
    on(db.collection('log').orderBy('ok','desc').limit(80),q=>take('log',q.docs,keep));on(db.collection('users'),q=>{take('users',q.docs.filter(d=>!d.data().moved),(o,id)=>({...o,id}));S.to??=crew()[0]?.id??null});inbox('boss','boss')}
-  else{on(db.collection('units').where('see','array-contains',uid),q=>take('units',q.docs,unit));inbox(uid,'work')}}
+  else{on(db.collection('units').where('see','array-contains',uid),q=>take('units',q.docs,unit));inbox(uid,'work');
+   on(db.doc('plan/'+uid),d=>{S.plan=d.exists?d.data().list||[]:[];paint()});on(db.doc(`stats/${uid}/m/${ymd().slice(0,7)}`),d=>{S.mine=d.exists?d.data():null;paint()})}}
  function signed(user){
   subs.forEach(f=>f());subs=[];base={};ready=false;opened='';uid=user?.uid||null;
   if(!user){S={...JSON.parse(js(EMPTY)),f:S.f,msg:S.msg};c.boot=false;return paint()}
@@ -123,7 +127,10 @@ const cloud=(()=>{
   else if(f==='reg'){pending={r:'work',name:name.slice(0,60),tel,st:'new',lang:S.f.lang,seen:0,bell:0};await auth.createUserWithEmailAndPassword(mail(tel,v),p)}
   else{const n=newPin(),id=await addUser(tel,v,n,{r:newRole(),name:name.slice(0,60),tel,st:'on',lang:newRole()==='sup'?'ar':S.add?.lang||'ar',seen:0,bell:0});shown={id,v:n};S.f.name=S.f.tel='';S.msg=(newRole()==='sup'?'أُضيف المشرف ':'أُضيف العامل ')+name}
   pin=''}catch(e){console.error(e.code||e);pending=null;err=code(e)}};
+ const approve0=act.approve;
  Object.assign(act,{
+  /* the worker's own month: counted here at approval, readable only by that worker */
+  approve:()=>{const u=cur(),w=u?.who,b=u?.back||0,ym=ymd().slice(0,7);approve0();if(w){const I=firebase.firestore.FieldValue.increment;db.doc(`stats/${w}/m/${ym}`).set({n:I(1),first:I(b?0:1)},{merge:true}).catch(e=>console.error(e))}},
   chime:()=>{wake();c.chime('ring',1);return true},
   syncQ:()=>{call({sync:1}).then(()=>{S.msg='انفحصت حجوزات قسمة الآن';paint()})},
   uninv:v=>{db.doc('invites/'+v).delete().then(()=>{S.msg='انلغت الدعوة';paint()}).catch(fail)},
@@ -138,7 +145,7 @@ const cloud=(()=>{
   no:v=>{const u=cur();if(u.sup[v]==='out')return;u.sup[v]='out';db.doc(`low/${u.id}_${v}`).set({k:v,u:u.id}).catch(fail);tell('boss','low',u.id)},
   notif:()=>{Notification.requestPermission().then(p=>{if(p==='granted')token();draw()})},
   fresh:v=>{const x=user(v),n=newPin();sure=0;(async()=>{try{const old=await version(x.tel),{id:_,...d}=x,id=await addUser(x.tel,old+1,n,{...clean('users',d),seen:0});
-    const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});w.update(db.doc('users/'+x.id),{st:'off',moved:id});S.units.filter(u=>u.who===x.id||u.alt===x.id||u.team?.includes(x.id)).forEach(u=>{const team=(u.team||[]).map(i=>i===x.id?id:i),who=u.who===x.id?id:u.who||'';w.update(db.doc('units/'+u.id),{who,team,alt:u.alt===x.id?id:u.alt||null,see:who?[who]:team})});await w.commit();shown={id,v:n}}catch(e){fail(e)}draw()})()},
+    const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});w.update(db.doc('users/'+x.id),{st:'off',moved:id});S.units.filter(u=>u.who===x.id||u.alt===x.id||u.team?.includes(x.id)).forEach(u=>{const team=(u.team||[]).map(i=>i===x.id?id:i),who=u.who===x.id?id:u.who||'';w.update(db.doc('units/'+u.id),{who,team,alt:u.alt===x.id?id:u.alt||null,see:who?[who]:team})});await w.commit();shown={id,v:n};const ym=ymd().slice(0,7),rec=await db.doc(`stats/${x.id}/m/${ym}`).get();if(rec.exists)await db.doc(`stats/${id}/m/${ym}`).set(rec.data())}catch(e){fail(e)}draw()})()},
   delU:()=>{if(me().r!=='owner'){sure=0;S.msg='حذف الشقة للمشرف الرئيسي فقط';return}const id=S.ed.id;S.units=S.units.filter(x=>x.id!==id);S.log=S.log.filter(x=>x.u!==id);S.issues=S.issues.filter(x=>x.u!==id);S.low=S.low.filter(x=>x.u!==id);clean2();S.msg='انحذفت الشقة';flush();
     for(const k of['log','photos'])db.collection(k).where('u','==',id).get().then(q=>q.docs.forEach(d=>d.ref.delete())).catch(fail)}});
  /* the monthly report reads that month once, and again only after a new approval */
@@ -169,13 +176,20 @@ const cloud=(()=>{
  /* what others wrote is translated as it arrives, by worker/, and kept on this phone; the saved message always stays as it was written */
  let said={},busy={},failed={},tq=0;try{said=JSON.parse(localStorage.getItem('tajheez-tr'))||{}}catch(e){}
  const tk=(n,l)=>l+'|'+n.txt;c.said=(n,l)=>({t:n.tr[l]||said[tk(n,l)],fail:!!failed[tk(n,l)]});
- batch=async(ns,l,force)=>{if(!PUSH_URL||!auth.currentUser||!ready||l!==(boss()?'ar':S.lang))return; // each phone translates only what its owner reads
+ batch=async(ns,l,force)=>{listen(ns.filter(n=>n?.v).reverse(),l,force);if(!PUSH_URL||!auth.currentUser||!ready||l!==(boss()?'ar':S.lang))return; // each phone translates only what its owner reads
   const L=[...new Set(ns.filter(n=>n&&n.txt&&n.from!==l&&!n.tr[l]).map(n=>n.txt))].filter(x=>{const k=l+'|'+x;return!said[k]&&!busy[k]&&(force||!failed[k]||failed[k].n<4&&Date.now()-failed[k].t>3e4)&&x.length<=1500}).slice(-20);
   if(!L.length)return;const ks=L.map(x=>l+'|'+x);ks.forEach(k=>{busy[k]=1;if(force)delete failed[k]});
   try{const r=await fetch(PUSH_URL,{method:'POST',headers:{authorization:'Bearer '+await auth.currentUser.getIdToken(),'content-type':'application/json'},body:JSON.stringify({tr:{to:l,texts:L}})}),{t}=await r.json();if(!t||t.length!==L.length)throw 0;
    ks.forEach((k,i)=>{said[k]=t[i];delete failed[k]});const all=Object.keys(said);all.slice(0,-400).forEach(k=>delete said[k]);try{localStorage.setItem('tajheez-tr',JSON.stringify(said))}catch(e){}}
   catch(e){ks.forEach(k=>failed[k]={n:(failed[k]?.n||0)+1,t:Date.now()});setTimeout(paint,31e3)}
   ks.forEach(k=>delete busy[k]);paint()};
+ /* voice messages: worker/ writes down what was said and translates it; the sound itself always stays */
+ const hk=(n,l)=>'v|'+l+'|'+n.v;c.heard=(n,l)=>{try{return JSON.parse(said[hk(n,l)]||'{}')}catch(e){return{}}};
+ c.vox=(n,l)=>{const k=hk(n,l),x=c.heard(n,l);if(!PUSH_URL)return'';if(!said[k])return `<span class="o">${failed[k]?`${T[l].trF} <button data-a="retry">${T[l].retry}</button>`:T[l].trW}</span>`;return x.o?`<span dir="auto">${esc(x.o)}</span>${x.t&&x.t!==x.o?`<span class="tl" dir="auto">${esc(x.t)}</span>`:''}`:`<span class="o">${NOH[l]}</span>`};
+ const NOH={ar:'ما قدرنا نكتب الكلام، اسمع الرسالة.',en:'Could not write it down. Please listen.',ur:'لکھا نہیں جا سکا، پیغام سنیں۔',bn:'লেখা যায়নি, বার্তাটি শুনুন।',am:'መጻፍ አልተቻለም፣ እባክዎ ያዳምጡ።'};
+ let hearing=0;const listen=async(ns,l,force)=>{if(hearing||!PUSH_URL||!auth.currentUser||!ready)return;const n=ns.find(n=>n&&n.v?.startsWith('ph:')&&!n.txt&&!said[hk(n,l)]&&(force||!failed[hk(n,l)]||failed[hk(n,l)].n<4&&Date.now()-failed[hk(n,l)].t>3e4));if(!n)return;hearing=1;const k=hk(n,l);
+  try{const r=await call({hear:{id:n.v.slice(3),from:n.from,to:l}});if(!r?.ok)throw Error('hear '+r?.status);const x=await r.json();said[k]=JSON.stringify({o:x.o||'',t:x.t||''});delete failed[k];try{localStorage.setItem('tajheez-tr',JSON.stringify(said))}catch(e){}}catch(e){failed[k]={n:(failed[k]?.n||0)+1,t:Date.now()};setTimeout(paint,31e3)}
+  hearing=0;paint()};
  const translateNew=()=>{if(ready&&me()?.st==='on'&&!document.hidden){clearTimeout(tq);tq=setTimeout(()=>sync(),50)}};
 
  c.start=()=>{navigator.serviceWorker?.register('sw.js').catch(()=>{});

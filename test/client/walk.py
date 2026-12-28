@@ -13,6 +13,8 @@ def send(src,ops):
   for o in ops:
     if o['t']=='set':DB[o['p']]=o['d']
     elif o['t']=='del':DB.pop(o['p'],None)
+    elif o['t']=='mrg':
+      for k,v in o['d'].items():c=DB.setdefault(o['p'],{});c[k]=c.get(k,0)+v['__i'] if isinstance(v,dict) and '__i' in v else v
     else:
       if o['p'] not in DB:log.append('update of missing '+o['p']);continue
       for k,v in o['d'].items():DB[o['p']][k]=v
@@ -100,7 +102,7 @@ with sync_playwright() as pw:
   o.click(f'[data-a=open][data-v="{u}"]');pump(2);n=o.locator('img[src^="data:image/jpeg"]').count();assert n>=2,n
   o.fill('textarea,#msg','انتبه للنافذة') if o.locator('textarea,#msg').count() else None
   def fill(p=None):
-    q=p or w
+    q=p or w;q.evaluate('S.full=1;draw()')
     for i in range(q.locator('[data-c]').count()):q.locator('[data-c]').nth(i).check()
     for i in q.evaluate("[...document.querySelectorAll('[data-a=cam]')].map(x=>x.dataset.v)"):
       if i!='iss':photo(i,q)

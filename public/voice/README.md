@@ -1,0 +1,1 @@
+eSpeak NG (GPL-3.0, see COPYING), from the npm package @echogarden/espeak-ng-emscripten 0.3.5, source https://github.com/echogarden-project/espeak-ng . Reduced by tools/voice.py to the languages ar, en, ur, bn and am. It runs as a separate program that the app asks for sound.

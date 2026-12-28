@@ -23,7 +23,7 @@ down=true;await c.setOffline(true);await p.click('[data-a=begin]');await shoot(p
 a.equal((await get('units/7')).fields.st.stringValue,'dirty','the server must not know yet');await c.close();
 // the app was closed; it opens without internet, the photos are there, and the work goes on
 [c,p]=await open(true);await p.click('[data-a=begin]');a.equal(await p.locator('[id="p-in:s1"] img').count(),2);await p.waitForFunction(()=>[...document.querySelectorAll('[id="p-in:s1"] img')].every(i=>i.src.startsWith('data:image/jpeg')&&i.naturalWidth>100));
-await p.click('#rgo');await shoot(p,'s1');await p.click('#al-s1');await p.waitForTimeout(1500);await c.close();
+await p.click('#rgo');await p.click('[data-a=full]');await shoot(p,'s1');await p.click('#al-s1');await p.waitForTimeout(1500);await c.close();
 [c,p]=await open(true);await p.waitForSelector('[data-a=begin]');await p.waitForTimeout(3500);await p.locator('.top .acts button').last().click();await p.waitForTimeout(500);a.equal(await p.locator('#login').count(),0,'logging out is refused while something is not sent');
 // the internet is back
 down=false;await c.setOffline(false);

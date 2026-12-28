@@ -33,9 +33,9 @@ body='''
   v.click('[data-a=begin]')
   for z in('s1','s2'):photo('in:'+z)
   v.click('#ck-s2');v.click('#cb-s1');v.click('#dy-s1-0-stain');photo('dm:s1:0');v.fill('[id="dt:s1:0"]','داغ ہے');v.click('#rgo');pump();assert DB['units/1']['rpt']
-  assert v.locator('[data-c]').count()==5 and v.locator('#al-s1').count()==1 and v.locator('#al-s2').count()==0,v.locator('[data-c]').count()
+  v.evaluate('S.full=1;draw()');assert v.locator('[data-c]').count()==6 and v.locator('#al-s1').count()==1 and v.locator('#al-s2').count()==0,v.locator('[data-c]').count()
   v.click('#lk-s1');pump();assert 's1.all' not in DB['units/1']['done'];v.click('#lg-s1-g1');pump();assert 's1.all' in DB['units/1']['done'] and DB['units/1']['lack']=={'s1':{'g1':1}};v.screenshot(path=out/'o7.png',full_page=True)
-  for i in range(5):v.locator('[data-c]').nth(i).check()
+  for i in range(6):v.locator('[data-c]').nth(i).check()
   for z in('s1','s2'):photo(z)
   for k in('water','tissue','toilet','shampoo'):v.click('#ok-'+k)
   v.click('#no-soap');v.click('#s-good');v.click('#fin');pump();assert DB['units/1']['st']=='review',T(v)
