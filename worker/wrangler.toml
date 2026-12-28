@@ -5,3 +5,4 @@ compatibility_date = "2026-01-01"
 crons = ["0 1 * * *", "*/5 * * * *"]
 [ai]
 binding = "AI"
+# also: a KV namespace bound as "BK" for the backup copies (made in the dashboard)

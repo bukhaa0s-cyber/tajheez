@@ -4,7 +4,7 @@
 const DAYS=90,DAY=864e5;
 /* public identifiers, the same ones the web page shows; a setting with the same name replaces them */
 const PUBLIC={API_KEY:'AIzaSyBkApEqaR686Q4aL3ENnBNPQol2uZOP3Cw',SITE:'https://bukhaa0s-cyber.github.io',QISMA:'qisma-3dc02'};
-const BOSS={late:'الضيف قرب يدخل والشقة ما جهزت',chg:'تغيّر موعد حجز في قسمة',cxl:'انلغى حجز من قسمة',co:'عدّى وقت خروج الضيف، هل خرج؟',book:'حجز جديد من قسمة',join:'طلب حساب جديد',report:'وصل تقرير الدخول',done:'انتهى التنظيف، بانتظار فحصك',issue:'بلاغ جديد',msg:'رسالة من العامل',low:'مستلزمات خلصت'};
+const BOSS={noack:'العامل ما رد على المهمة',moved:'انتقلت المهمة للعامل البديل',week:'حان تنظيف الإقامة الطويلة',care:'صيانة دورية حان موعدها',stock:'مخزون قرب يخلص',late:'الضيف قرب يدخل والشقة ما جهزت',chg:'تغيّر موعد حجز في قسمة',cxl:'انلغى حجز من قسمة',co:'عدّى وقت خروج الضيف، هل خرج؟',book:'حجز جديد من قسمة',join:'طلب حساب جديد',report:'وصل تقرير الدخول',done:'انتهى التنظيف، بانتظار فحصك',issue:'بلاغ جديد',msg:'رسالة من العامل',low:'مستلزمات خلصت'};
 const WORK={am:{"nSoon":"ቀጣይ ሥራ አለ፣ እንግዳው እስኪወጣ ይጠብቁ","nOut":"እንግዳው ወጥቷል፣ ገብተው ማጽዳት ይጀምሩ","nNew":"አዲስ የጽዳት ሥራ","nRedo":"ተቆጣጣሪው አንዳንድ ነገሮችን እንደገና እንዲሠሩ ጠይቋል","nOk":"ሥራዎ ጸድቋል፣ ጎበዝ","nMsg":"ከተቆጣጣሪው መልዕክት"},ar:{nSoon:'مهمة قادمة، انتظر خروج الضيف',nOut:'خرج الضيف، ادخل وابدأ التنظيف',nNew:'مهمة تنظيف جديدة',nRedo:'المشرف طلب إعادة بعض الأشياء',nOk:'المشرف اعتمد شغلك، أحسنت',nMsg:'رسالة من المشرف'},en:{nSoon:'Upcoming task. Wait for the guest to leave',nOut:'The guest has left. Go in and start cleaning',nNew:'New cleaning task',nRedo:'Please redo some things',nOk:'Your work was approved',nMsg:'Message from the supervisor'},
 ur:{nSoon:'اگلا کام، مہمان کے جانے کا انتظار کریں',nOut:'مہمان چلا گیا، اندر جا کر صفائی شروع کریں',nNew:'صفائی کا نیا کام',nRedo:'سپروائزر نے کچھ چیزیں دوبارہ کرنے کو کہا ہے',nOk:'آپ کا کام منظور ہو گیا',nMsg:'سپروائزر کا پیغام'},bn:{nSoon:'সামনের কাজ, অতিথি চলে যাওয়া পর্যন্ত অপেক্ষা করুন',nOut:'অতিথি চলে গেছেন, ঢুকে পরিষ্কার শুরু করুন',nNew:'নতুন পরিষ্কারের কাজ',nRedo:'কিছু কাজ আবার করতে হবে',nOk:'আপনার কাজ অনুমোদিত',nMsg:'সুপারভাইজারের বার্তা'}};
 const b64=x=>btoa(typeof x==='string'?x:String.fromCharCode(...new Uint8Array(x))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -21,6 +21,8 @@ const plain=d=>Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,v
 async function db(env){const sa=JSON.parse(env.SERVICE_ACCOUNT),t=await access(sa),root=`projects/${sa.project_id}/databases/(default)/documents`,api='https://firestore.googleapis.com/v1/';
  const call=(u,m,b)=>fetch(u,{method:m||'GET',headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:b&&JSON.stringify(b)});
  return{root,sa,call,get:async p=>{const r=await call(api+root+'/'+p);return r.ok?r.json():null},query:async(q,at='')=>{const r=await call(api+root+at+':runQuery','POST',{structuredQuery:q});if(!r.ok)throw Error('query '+r.status);return(await r.json()).filter(x=>x.document).map(x=>x.document)},
+  many:async L=>{const r=await call(api+root+':batchGet','POST',{documents:L.map(p=>root+'/'+p),mask:{fieldPaths:['t']}});if(!r.ok)throw Error('read '+r.status);return new Set((await r.json()).filter(x=>x.found).map(x=>x.found.name.split('/documents/')[1]))},
+  raw:async q=>{const r=await call(api+root+':runQuery','POST',{structuredQuery:q});if(!r.ok)throw Error('query '+r.status);return r.text()},
   commit:async w=>{const r=await call(api+root+':commit','POST',{writes:w});if(!r.ok&&r.status!==409)console.error('save refused',r.status,(await r.clone().text()).slice(0,600));return r}}}
 
 async function caller(env,idToken){const who=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+env.API_KEY,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({idToken})});return who.ok?(await who.json()).users?.[0]?.localId:null}
@@ -32,7 +34,7 @@ export async function notify(env,idToken,to,id){
  // the text comes from the saved notice, which firestore.rules already checked, never from the caller
  const doc=await d.get(`inbox/${to}/items/${id}`);if(!doc)return 404;const x=plain(doc),m=plain(me);
  if(m.st!=='on'&&!(m.st==='new'&&x.k==='join'))return 403;
- if(x.pushed||Date.now()-x.t>6e5)return 200;
+ if(x.pushed||Date.now()-x.t>432e5)return 200; // a phone without internet may send it late
  const c=await d.commit([{update:{name:doc.name,fields:{pushed:{booleanValue:true}}},updateMask:{fieldPaths:['pushed']},currentDocument:{updateTime:doc.updateTime}}]);if(!c.ok)return 200; // someone else is sending it
  await send(d,to,{...x,id},uid);return 200}
 
@@ -62,15 +64,35 @@ export async function tick(env,now=Date.now()){const d=await db(env),today=local
   for(const[k,L]of ev)for(const t of L.slice(0,20))w.push(bossNote(d,k,t,now));
   const c=await d.commit(w);if(c.ok)for(const[k,L]of ev)if(L.length)await send(d,'boss',{k,n:L[0]+(L.length>1?`، ومعه ${L.length-1} غيره`:'')},'',6)}
  // checkout reminders: at the unit's checkout time, and once more an hour later
- const units=(await d.query({select:{fields:['name','q','co','ci','gone','st','asked'].map(fieldPath=>({fieldPath}))},from:[{collectionId:'units'}]})).map(x=>({...plain(x),id:x.name.split('/').pop()})),due=[],busy=new Set();
+ const units=(await d.query({select:{fields:['name','q','co','ci','gone','st','asked','see','sent','ack','redo','alt','wk','care'].map(fieldPath=>({fieldPath}))},from:[{collectionId:'units'}]})).map(x=>({...dec({mapValue:{fields:x.fields||{}}}),upd:x.updateTime,id:x.name.split('/').pop()})),due=[],busy=new Set();
  for(const b of cur.list)if(b.out===today){const u=units.find(x=>x.q===b.u);if(u&&!await d.get('outs/'+b.id)){due.push([b.id,u,mins(u.co)]);busy.add(b.u)}}
  // a guest arrives today and the unit is not ready: 90 minutes before, and again at check-in time
  for(const b of cur.list)if(b.in===today){const u=units.find(x=>x.q===b.u);if(u&&(u.st!=='ready'||busy.has(b.u)))due.push(['in'+b.id,u,mins(u.ci||'16:00')-90,mins(u.ci||'16:00'),'late'])}
  for(const u of units)if(u.gone===0&&u.st==='dirty'&&!due.some(x=>x[1]===u)&&u.asked){const a=local(u.asked);due.push(['m'+u.id+'_'+u.asked,u,a.slice(0,10)===today?Math.max(mins(u.co),mins(a.slice(11,16))+60):0])}
  for(const[key,u,at,at2=at+60,k='co']of due){const step=mins(clock)>=at2?2:mins(clock)>=at?1:0;if(!step)continue;
   const c=await d.commit([{update:{name:`${d.root}/remind/${key}_${step}`,fields:{t:enc(now)}},currentDocument:{exists:false}},bossNote(d,k,u.name,now)]);if(c.ok)await send(d,'boss',{k,n:u.name},'',5)}
+ await waitingFor(d,units,now);
+ // from 10 in the morning: long stays that need a cleaning, and maintenance that is due
+ if(clock>='10:00'){const once=async(key,k,n)=>{const c=await d.commit([{update:{name:`${d.root}/remind/${key}`,fields:{t:enc(now)}},currentDocument:{exists:false}},bossNote(d,k,n,now)]);if(c.ok)await send(d,'boss',{k,n},'',5)};let left=6;const seen=new Set();
+  const list=[];for(const b of cur.list){const u=units.find(x=>x.q===b.u);if(!u||u.st!=='ready'||b.in>=today||nights(b.in,b.out)<8||nights(today,b.out)<2)continue;const w=String(u.wk||'').split('|'),from=w[0]===b.id?w[1]:b.in,n=nights(from,today);if(n>=7)list.push([`week_${b.id}_${from}`,'week',`${u.name}، الضيف ساكن من ${dm(b.in)}`])}
+  for(const u of units)for(const k in CARE){const c=u.care?.[k];if(c?.d&&c.d<=local(now,CARE[k][1]).slice(0,10))list.push([`care_${u.id}_${k}_${c.d}`,'care',`${u.name}، ${CARE[k][0]}، ${dm(c.d)}`])}
+  // the marks already written are read in one request, so a due item costs nothing after its first notice
+  if(list.length){const old=await d.many(list.slice(0,60).map(x=>'remind/'+x[0]));for(const x of list.slice(0,60))if(!old.has('remind/'+x[0])&&left-->0)await once(...x)}}
  // proof of life: the app warns the supervisors when this gets old
  if(cur===old)await d.commit([{update:{name:d.root+'/qisma/now',fields:{ok:enc(now)}},updateMask:{fieldPaths:['ok']}}])}
+const nights=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/DAY);
+/* the same list as in the app: name, how many days before the date to remind */
+const CARE={acf:['تنظيف فلتر المكيف',3],lock:['بطارية القفل الذكي',7],heat:['صيانة السخان',7],fire:['طفاية الحريق',30]};
+/* nobody said "I got it" for 15 minutes: the task moves to the unit's backup worker, or the supervisors are told */
+async function waitingFor(d,units,now){for(const u of units){if(u.st!=='dirty'||u.redo||!u.sent||u.ack||now-u.sent<15*6e4||now-u.sent>DAY)continue;
+  const key=`${d.root}/remind/ack_${u.id}_${u.sent}`,mark={update:{name:key,fields:{t:enc(now)}},currentDocument:{exists:false}},see=u.see||[];
+  const alt=u.alt&&!see.includes(u.alt)?await d.get('users/'+u.alt):null;
+  if(alt&&plain(alt).st==='on'){if(await d.get('remind/'+key.split('/remind/')[1]))continue;const names=[];for(const i of see.slice(0,3)){const x=await d.get('users/'+i);if(x)names.push(plain(x).name||'')}
+   const k=u.gone===0?'nSoon':u.gone>1?'nOut':'nNew',id=crypto.randomUUID(),to=plain(alt).name||'',n=`${u.name}، ${to}`;
+   const c=await d.commit([mark,{update:{name:`${d.root}/units/${u.id}`,fields:{who:enc(u.alt),see:enc([u.alt]),sent:enc(now),up:enc(names.join('، '))}},updateMask:{fieldPaths:['who','see','sent','up']},currentDocument:{updateTime:u.upd}},
+    {update:{name:`${d.root}/inbox/${u.alt}/items/${id}`,fields:{k:enc(k),u:{nullValue:null},n:enc(u.name),t:enc(now),pushed:{booleanValue:true}}}},bossNote(d,'moved',n,now)]);
+   if(c.ok){await send(d,u.alt,{k,n:u.name,id},'',4);await send(d,'boss',{k:'moved',n},'',5)}} // if the worker answered at this very moment, the save is refused and nothing moves
+  else{const c=await d.commit([mark,bossNote(d,'noack',u.name,now)]);if(c.ok)await send(d,'boss',{k:'noack',n:u.name},'',5)}}}
 const mins=v=>{const[h,m]=(v||'12:00').split(':');return h*60+ +m};
 const bossNote=(d,k,n,t)=>({update:{name:`${d.root}/inbox/boss/items/${crypto.randomUUID()}`,fields:{k:enc(k),u:{nullValue:null},n:enc(n),t:enc(t),pushed:{booleanValue:true}}}});
 /* ---- translation between the supervisor and the cleaners, by Cloudflare's own AI (binding "AI"), inside the free daily amount ---- */
@@ -87,6 +109,17 @@ export async function translate(env,AI,idToken,to,texts){
  for(const id of MODELS)try{return{status:200,m:id.split('/').pop(),t:list(await within(AI.run(id,{messages,temperature:0,max_tokens:4000,chat_template_kwargs:{enable_thinking:false}}),12e3),texts.length)}}catch(e){console.error('translate',id,String(e).slice(0,200))}
  return{status:503}}
 
+/* ---- backup: everything except photos, kept in Cloudflare KV (binding "BK"), outside Firebase. The text is stored as it comes, so it costs almost no computing ---- */
+const COPIES=8,EVERY=14*DAY,copies=async KV=>(await KV.list({prefix:'b:'})).keys.map(k=>+k.name.slice(2)).sort((a,b)=>b-a);
+export async function backup(env,KV,now=Date.now()){const d=await db(env),part=[];
+ for(const c of['units','users','invites','logins','issues','low','outs','log']){const q={from:[{collectionId:c}],limit:3000};if(c==='users')q.select={fields:['r','name','tel','st','lang'].map(fieldPath=>({fieldPath}))};if(c==='log')q.orderBy=[{field:{fieldPath:'ok'},direction:'DESCENDING'}];part.push(`"${c}":${await d.raw(q)}`)}
+ await KV.put('b:'+now,'{'+part.join(',')+'}');for(const t of(await copies(KV)).slice(COPIES))await KV.delete('b:'+t)}
+export async function backupDue(env,KV,now=Date.now()){if(!KV)return false;const L=await copies(KV);if(L[0]&&now-L[0]<EVERY-36e5)return false;await backup(env,KV,now);return true}
+export async function askBackup(env,KV,idToken,o){const uid=await caller(env,idToken);if(!uid)return{status:401};const m=await(await db(env)).get('users/'+uid),u=m&&plain(m);if(!u||u.st!=='on'||u.r!=='owner')return{status:403};if(!KV)return{status:501};
+ if(o?.op==='get'){const b=Number.isSafeInteger(o.t)&&await KV.get('b:'+o.t);return b?{status:200,body:b}:{status:404}}
+ if(o?.op==='now'){const L=await copies(KV);if(!L[0]||Date.now()-L[0]>6e4){const t=Date.now();await backup(env,KV,t);return{status:200,body:JSON.stringify({L:[...new Set([t,...L])].slice(0,COPIES)})}}}else if(o?.op!=='list')return{status:400};
+ const L=await copies(KV);return{status:200,body:JSON.stringify({L})}}
+
 async function askSync(env,idToken){const uid=await caller(env,idToken);if(!uid)return 401;const m=await(await db(env)).get('users/'+uid),u=m&&plain(m);if(!u||u.st!=='on'||u.r==='work')return 403;await tick(env);return 200}
 
 export async function clean(env,now=Date.now()){const d=await db(env);
@@ -100,5 +133,5 @@ export async function clean(env,now=Date.now()){const d=await db(env);
 export default{
  async fetch(q,own){const env={...PUBLIC,...own},h={'access-control-allow-origin':env.SITE,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST'};
   if(q.method==='OPTIONS')return new Response(null,{headers:h});if(q.method!=='POST')return new Response(own.SERVICE_ACCOUNT?'ready':'waiting for SERVICE_ACCOUNT',{headers:h});
-  try{const{to,id,sync,tr}=await q.json();if(tr){const r=await translate(env,own.AI,(q.headers.get('authorization')||'').replace('Bearer ',''),tr.to,tr.texts);return new Response(JSON.stringify({t:r.t||null,m:r.m}),{status:r.status,headers:{...h,'content-type':'application/json'}})}if(sync)return new Response(null,{status:await askSync(env,(q.headers.get('authorization')||'').replace('Bearer ','')),headers:h});return new Response(null,{status:await notify(env,(q.headers.get('authorization')||'').replace('Bearer ',''),String(to),String(id)),headers:h})}catch(e){console.error(e);return new Response(null,{status:500,headers:h})}},
- async scheduled(e,own,c){const env={...PUBLIC,...own};c.waitUntil(e.cron==='0 1 * * *'?clean(env):tick(env))}};
+  try{const{to,id,sync,tr,bk}=await q.json();if(bk){const r=await askBackup(env,own.BK,(q.headers.get('authorization')||'').replace('Bearer ',''),bk);return new Response(r.body||null,{status:r.status,headers:{...h,'content-type':'application/json'}})}if(tr){const r=await translate(env,own.AI,(q.headers.get('authorization')||'').replace('Bearer ',''),tr.to,tr.texts);return new Response(JSON.stringify({t:r.t||null,m:r.m}),{status:r.status,headers:{...h,'content-type':'application/json'}})}if(sync)return new Response(null,{status:await askSync(env,(q.headers.get('authorization')||'').replace('Bearer ','')),headers:h});return new Response(null,{status:await notify(env,(q.headers.get('authorization')||'').replace('Bearer ',''),String(to),String(id)),headers:h})}catch(e){console.error(e);return new Response(null,{status:500,headers:h})}},
+ async scheduled(e,own,c){const env={...PUBLIC,...own};c.waitUntil(e.cron==='0 1 * * *'?Promise.allSettled([clean(env),backupDue(env,own.BK)]).then(L=>L.forEach(x=>x.reason&&console.error(x.reason))):tick(env))}};

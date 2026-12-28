@@ -1,5 +1,5 @@
 """Builds public/index.html (the real app) from the demo page, so both keep the same screens."""
-import pathlib,re
+import pathlib,re,hashlib
 root=pathlib.Path(__file__).resolve().parent
 s=(root/'demo.html').read_text(encoding='utf-8')
 def R(a,b,n=1):
@@ -26,13 +26,17 @@ R("const line=(n,l)=>esc(n.from!==l&&n.tr[l]||n.txt)","const line=(n,l)=>esc(n.f
 cut("S.log.filter(x=>x.u===u.id).slice(2)","tell('work','nOk'","")
 cut(" if(!err&&f==='login'){","\n draw()});"," if(!err)await cloud.submit(f,n,t,p);")
 R("${T[l].tapN}</p></section>`}","${T[l].tapN}</p></section>${cloud.canAsk()?`<button class=\"btn\" data-a=\"notif\">${T[l].askN}</button>`:''}${cloud.sound(l)}`}")
+R("const full=async p=>typeof p==='string'?p:null;","const full=p=>typeof p==='string'?cloud.full(p):null;")
+R("const said2=n=>n.from==='ar'?'':n.tr?.ar||'';","const said2=n=>n.from==='ar'?'':cloud.said(n,'ar').t||'';")
+R("const bkPanel=()=>'';","const bkPanel=()=>cloud.bkPanel();")
+R("return S.log.filter(x=>x.ok>=a&&x.ok<b)};","return cloud.month(a,b)};")
 R("function draw(){","let lastH='';\nfunction draw(quiet){")
 R(" app.innerHTML=`<div class=\"stack\"><div class=\"top\""," const html=`<div class=\"stack\"><div class=\"top\"")
 R("${inn&&S.role==='boss'?nav():''}`;\n","${inn&&S.role==='boss'?nav():''}`;\n if(quiet===true&&!moved&&html===lastH)return; // nothing visible changed: leave the page alone\n app.innerHTML=lastH=html;\n")
-R("${!inn?gate():S.role==='boss'?boss():work()}","${inn&&!S.open&&!S.ed&&!S.bell?cloud.banner(l):''}${!inn?gate():S.role==='boss'?boss():work()}")
+R("${!inn?gate():S.role==='boss'?boss():work()}","${inn?cloud.net(l):''}${inn&&!S.open&&!S.ed&&!S.bell?cloud.banner(l):''}${!inn?gate():S.role==='boss'?boss():work()}")
 i=s.index("const hot=window.claude?.hot;");j=s.index("</script>",i)
 s=s[:i]+s[j:]
 R('<script>\nconst KEY=','<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>\n<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>\n<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>\n<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>\n<script src="config.js"></script>\n<script>\nconst KEY=')
-i=s.rindex('</script>')+9;s=s[:i]+'\n<script src="cloud.js"></script>'+s[i:]
+i=s.rindex('</script>')+9;s=s[:i]+'\n<script src="cloud.js?v='+hashlib.sha256((root.parent/'public/cloud.js').read_bytes()).hexdigest()[:10]+'"></script>'+s[i:]
 assert 'تجريبي' not in re.sub(r'const seed=.*?new:1}\]}}};','',s,flags=re.S).split('/* data saved')[0],[m.start() for m in re.finditer('تجريبي',s)]
 (root.parent/'public/index.html').write_text(s,encoding='utf-8');print('built',len(s))

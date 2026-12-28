@@ -20,6 +20,15 @@ const cloud=(()=>{
  c.img=p=>{if(!String(p).startsWith('ph:'))return p;const id=p.slice(3);if(photo[id])return photo[id];if(Date.now()-parseInt(id.split('_')[0],36)>90*864e5)return GONE;
   if(!asked[id]){asked[id]=1;db.doc('photos/'+id).get().then(d=>{if(d.exists&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.data().d)){photo[id]=d.data().d;paint()}else setTimeout(()=>{asked[id]=0;paint()},5000)}).catch(()=>{asked[id]=0})}
   return 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='};
+ /* one photo for the claim file: from this phone, or from the server */
+ c.full=async p=>{if(!String(p).startsWith('ph:'))return p;const id=p.slice(3);if(photo[id])return photo[id];try{const d=await db.doc('photos/'+id).get();if(d.exists)return photo[id]=d.data().d}catch(e){}return null};
+ /* Firestore keeps what was not sent yet on the phone, also after the app is closed; this only counts it, so nobody logs out too early */
+ let out=0,since0=0,held=false;const track=p=>{if(!out++)since0=Date.now(),setTimeout(paint,6100);return p.finally(()=>{out--;if(!out)paint()})},pending0=()=>out>0||held;
+ c.net=l=>{const off=navigator.onLine===false,slow=held||out>0&&Date.now()-since0>6e3;return off?`<p class="alert" role="status">${T[l].offl}</p>`:slow?`<p class="alert" role="status">${T[l].offW}</p>`:''};
+ /* phone notices still to be sent: they wait here until the saved notice has reached the server */
+ const RK='tajheez-ring',rq=()=>{try{return JSON.parse(localStorage.getItem(RK))||[]}catch(e){return[]}},rset=f=>{try{localStorage.setItem(RK,JSON.stringify(f(rq()).slice(-40)))}catch(e){}};
+ const settle=()=>{if(!db.waitForPendingWrites||!ready)return;const u=uid;let quick=0;const t=setTimeout(()=>{if(!quick){held=true;paint()}},2500);db.waitForPendingWrites().then(()=>{quick=1;clearTimeout(t);if(held){held=false;paint()}if(u===uid)rq().filter(x=>x[2]===u&&Date.now()-x[3]>4000).forEach(x=>ring(x[0],x[1]))}).catch(()=>{clearTimeout(t);held=false})};
+ addEventListener('online',()=>{paint();settle()});addEventListener('offline',()=>paint());
  const store=(o,unit,w)=>{for(const k in o){const v=o[k];if(typeof v==='string'&&v.startsWith('data:image')){const id=Date.now().toString(36)+'_'+rid();photo[id]=v;asked[id]=1;w.set(db.doc('photos/'+id),{d:v,u:unit,by:uid,t:Date.now()});o[k]='ph:'+id}else if(v&&typeof v==='object')store(v,unit,w)}};
 
  /* ---- outgoing: compare with what the server last had, send only the changed fields ---- */
@@ -37,8 +46,8 @@ const cloud=(()=>{
  function flush(){
   clearTimeout(timer);timer=0;const wrote=new Set();if(!ready||!me())return wrote;
   const w=db.batch(),mine={},notes=[];let n=0;
-  S.units.forEach(u=>store({ph:u.ph,ins:u.ins},u.id,{set:(r,d)=>{r.set(d).catch(fail)}}));
-  S.issues.forEach(i=>{if(!i._id)store(i,i.u,{set:(r,d)=>{r.set(d).catch(fail)}})});
+  S.units.forEach(u=>store({ph:u.ph,ins:u.ins},u.id,{set:(r,d)=>{track(r.set(d)).catch(fail)}}));
+  S.issues.forEach(i=>{if(!i._id)store(i,i.u,{set:(r,d)=>{track(r.set(d)).catch(fail)}})});
   const live=new Set();
   for(const[kind,path,o]of current()){const d=clean(kind,o);live.add(path);const old=base[path];
    if(!old&&kind==='users')continue; // accounts are made elsewhere, never from here
@@ -46,12 +55,12 @@ const cloud=(()=>{
    else{const ch={};for(const k in d)if(!(kind==='users'&&SERVER.has(k))&&js(d[k])!==js(old[k]))ch[k]=d[k];if(Object.keys(ch).length){w.update(db.doc(path),ch);mine[path]=ch;n++;wrote.add(kind)}}
    base[path]=d}
   if(boss())for(const path in base)if(/^(units|issues|low)\//.test(path)&&!live.has(path)){w.delete(db.doc(path));delete base[path];n++;wrote.add(path.split('/')[0])}
-  for(const side of['boss','work'])for(const x of S.inbox[side])if(!x._id){x._id=rid();const to=side==='boss'?'boss':x.to;if(!to)continue;w.set(db.doc(`inbox/${to}/items/${x._id}`),{k:x.k,u:x.u??null,n:x.n||(x.u?un(x.u):''),t:x.t});n++;notes.push([to,x._id])}
+  for(const side of['boss','work'])for(const x of S.inbox[side])if(!x._id){x._id=rid();const to=side==='boss'?'boss':x.to;if(!to)continue;w.set(db.doc(`inbox/${to}/items/${x._id}`),{k:x.k,u:x.u??null,n:x.n||(x.u?un(x.u):''),t:x.t});n++;notes.push([to,x._id]);rset(L=>[...L,[to,x._id,uid,Date.now()]])}
   if(n&&tooMany())return wrote;
-  if(n){sent.push(mine);w.commit().then(()=>notes.forEach(x=>ring(...x))).catch(fail).finally(()=>{sent=sent.filter(x=>x!==mine)})}
+  if(n){sent.push(mine);track(w.commit()).then(()=>notes.forEach(x=>ring(...x))).catch(fail).finally(()=>{sent=sent.filter(x=>x!==mine)})}
   return wrote}
- const ring=(to,id)=>call({to,id});
- const call=async o=>{if(!PUSH_URL||!auth.currentUser)return;try{await fetch(PUSH_URL,{method:'POST',keepalive:true,headers:{authorization:'Bearer '+await auth.currentUser.getIdToken(),'content-type':'application/json'},body:JSON.stringify(o)})}catch(e){console.warn(e)}}; // the notice itself is already saved
+ const ring=(to,id)=>call({to,id}).then(r=>{if(r&&r.status<500)rset(L=>L.filter(x=>x[1]!==id))});
+ const call=async o=>{if(!PUSH_URL||!auth.currentUser)return;try{return await fetch(PUSH_URL,{method:'POST',keepalive:true,headers:{authorization:'Bearer '+await auth.currentUser.getIdToken(),'content-type':'application/json'},body:JSON.stringify(o)})}catch(e){console.warn(e)}}; // the notice itself is already saved
  const fail=e=>{console.error(e);S.msg='ما انحفظ آخر تعديل. تأكد من الاتصال وحاول مرة ثانية.';paint()};
  c.save=()=>{if(ready&&!timer)timer=setTimeout(flush,350)};
  addEventListener('pagehide',()=>{if(timer)flush()});
@@ -67,7 +76,7 @@ const cloud=(()=>{
   S.inbox[side]=[...S.inbox[side].filter(x=>!x._id||x._src!==to&&!mine.includes(x._id)),...q.docs.map(d=>{const x=d.data();return{...x,_id:d.id,_src:to,to:null,new:x.t>(me()?.bell||0)?1:0}})].sort((a,b)=>b.t-a.t);
   if(!first)q.docs.filter(d=>!old.has(d.id)&&d.data().t>since).forEach(d=>{c.chime(URGENT.has(d.data().k)?'ring':'soft');alertNow(d.data())});first=false;paint()})}
  /* the app's own sound: phones only let a page play it while it is open, and only after a first tap */
- const URGENT=new Set(['nOut','nNew','nRedo','nSoon','late','co','report','done','issue']),tone={};let ac=null,rang=0;
+ const URGENT=new Set(['noack','moved','nOut','nNew','nRedo','nSoon','late','co','report','done','issue']),tone={};let ac=null,rang=0;
  const wake=()=>{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac??=new A();if(ac.state!=='running')ac.resume().catch(()=>{});for(const n of['ring','soft'])tone[n]??=fetch(n+'.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((y,x)=>ac.decodeAudioData(b,y,x))).catch(()=>{delete tone[n]})};
  addEventListener('pointerdown',wake,true);addEventListener('keydown',wake,true);
  c.chime=async(n,force)=>{if(!ac||!force&&Date.now()-rang<3000&&!(n==='ring'&&c.last==='soft'))return;rang=Date.now();const b=await tone[n];if(!b||ac.state!=='running')return;const x=ac.createBufferSource();x.buffer=b;x.connect(ac.destination);x.start();c.played=(c.played||0)+1;c.last=n};
@@ -83,7 +92,7 @@ const cloud=(()=>{
  const inboxAll=()=>S.role==='boss'?S.inbox.boss:S.inbox.work;
  addEventListener('visibilitychange',()=>{if(!document.hidden){tapped();setTimeout(tapped,900)}});navigator.serviceWorker?.addEventListener('message',tapped);
  let opened='',seenAt=0;
- function open(m){const key=m.r+m.st;if(opened===key)return;opened=key;subs.splice(1).forEach(f=>f());base={};ready=m.st==='on';
+ function open(m){const key=m.r+m.st;if(opened===key)return;opened=key;subs.splice(1).forEach(f=>f());base={};ready=m.st==='on';if(ready){settle();navigator.storage?.persist?.().catch(()=>{})}
   S.units=[];S.issues=[];S.log=[];S.low=[];S.outs=[];S.inbox={boss:[],work:[]};S.role=m.r==='work'?'work':'boss';if(!ready)return;
   const unit=(o,id)=>({...o,who:o.who||null}),keep=(o,id)=>({...o,_id:id});
   if(boss()){on(db.collection('units'),q=>take('units',q.docs,unit));on(db.collection('issues'),q=>take('issues',q.docs.sort((a,b)=>b.data().t-a.data().t),keep));on(db.collection('low'),q=>take('low',q.docs,o=>o));
@@ -119,19 +128,37 @@ const cloud=(()=>{
   syncQ:()=>{call({sync:1}).then(()=>{S.msg='انفحصت حجوزات قسمة الآن';paint()})},
   uninv:v=>{db.doc('invites/'+v).delete().then(()=>{S.msg='انلغت الدعوة';paint()}).catch(fail)},
   google:()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});auth.signInWithPopup(p).catch(e=>{if(/popup-blocked|not-supported/.test(e.code))return auth.signInWithRedirect(p);if(!/popup-closed|cancelled/.test(e.code)){err=code(e);draw()}})},
-  exit:()=>{flush();said={};localStorage.removeItem('tajheez-tr');auth.signOut()},ask:v=>{sure=v;shown=null},
-  lock:v=>{const x=user(v);if(x.r!=='work'&&me().r!=='owner')return;x.st='off';sure=0;const n=S.units.filter(u=>u.who===x.id&&u.st!=='ready');n.forEach(u=>u.who=null);S.units.forEach(u=>{if(u.team)u.team=u.team.filter(i=>i!==x.id)});S.msg='أُوقف حساب '+x.name+(n.length?'. اختر عامل ثاني لمهامه من صفحة الشقق':'')},
+  exit:()=>{flush();if(pending0()){S.msg=T[boss()?'ar':S.lang].offX;return}said={};localStorage.removeItem('tajheez-tr');auth.signOut()},ask:v=>{sure=v;shown=null},
+  lock:v=>{const x=user(v);if(x.r!=='work'&&me().r!=='owner')return;x.st='off';sure=0;const n=S.units.filter(u=>u.who===x.id&&u.st!=='ready');n.forEach(u=>u.who=null);S.units.forEach(u=>{if(u.team)u.team=u.team.filter(i=>i!==x.id);if(u.alt===x.id)u.alt=null});S.msg='أُوقف حساب '+x.name+(n.length?'. اختر عامل ثاني لمهامه من صفحة الشقق':'')},
   unlock:v=>{user(v).st='on';S.msg='رجع حساب '+user(v).name},accept:v=>{user(v).st='on';S.msg='صار '+user(v).name+' من الفريق'},reject:v=>{user(v).st='off'},
-  who:v=>{const u=cur();if(u.who===v)return;u.who=v;if(u.st!=='review')tell('work',newK(u),u.id)},
+  who:v=>{const u=cur();if(u.who===v)return;u.who=v;if(u.st==='dirty')arm(u);if(u.st!=='review')tell('work',newK(u),u.id)},
   lang:v=>{S.lang=v;me().lang=v},
   bell:()=>{const b=!S.bell;clean2();S.bell=b?1:0;if(b){inboxSeen();tray()}},
   ok:v=>{const u=cur();u.sup[v]='ok';S.low=S.low.filter(x=>!(x.k===v&&x.u===u.id));if(!boss())db.doc(`low/${u.id}_${v}`).delete().catch(fail)},
   no:v=>{const u=cur();if(u.sup[v]==='out')return;u.sup[v]='out';db.doc(`low/${u.id}_${v}`).set({k:v,u:u.id}).catch(fail);tell('boss','low',u.id)},
   notif:()=>{Notification.requestPermission().then(p=>{if(p==='granted')token();draw()})},
   fresh:v=>{const x=user(v),n=newPin();sure=0;(async()=>{try{const old=await version(x.tel),{id:_,...d}=x,id=await addUser(x.tel,old+1,n,{...clean('users',d),seen:0});
-    const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});w.update(db.doc('users/'+x.id),{st:'off',moved:id});S.units.filter(u=>u.who===x.id||u.team?.includes(x.id)).forEach(u=>{const team=(u.team||[]).map(i=>i===x.id?id:i),who=u.who===x.id?id:u.who||'';w.update(db.doc('units/'+u.id),{who,team,see:who?[who]:team})});await w.commit();shown={id,v:n}}catch(e){fail(e)}draw()})()},
+    const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});w.update(db.doc('users/'+x.id),{st:'off',moved:id});S.units.filter(u=>u.who===x.id||u.alt===x.id||u.team?.includes(x.id)).forEach(u=>{const team=(u.team||[]).map(i=>i===x.id?id:i),who=u.who===x.id?id:u.who||'';w.update(db.doc('units/'+u.id),{who,team,alt:u.alt===x.id?id:u.alt||null,see:who?[who]:team})});await w.commit();shown={id,v:n}}catch(e){fail(e)}draw()})()},
   delU:()=>{if(me().r!=='owner'){sure=0;S.msg='حذف الشقة للمشرف الرئيسي فقط';return}const id=S.ed.id;S.units=S.units.filter(x=>x.id!==id);S.log=S.log.filter(x=>x.u!==id);S.issues=S.issues.filter(x=>x.u!==id);S.low=S.low.filter(x=>x.u!==id);clean2();S.msg='انحذفت الشقة';flush();
     for(const k of['log','photos'])db.collection(k).where('u','==',id).get().then(q=>q.docs.forEach(d=>d.ref.delete())).catch(fail)}});
+ /* the monthly report reads that month once, and again only after a new approval */
+ const mlog={};c.month=(a,b)=>{const top=S.log[0]?.ok||0,k=mlog[a];if(!k||k.top!==top){const keep=k?.L||null;mlog[a]={top,L:keep};db.collection('log').where('ok','>',a-1).where('ok','<',b).get().then(q=>{mlog[a]={top,L:q.docs.map(d=>d.data())};paint()}).catch(e=>{console.error(e);mlog[a].L??=[];paint()})}return mlog[a].L};
+ /* backup copies are made by worker/ into Cloudflare; only the main supervisor can reach them. Restoring adds what was deleted and never touches what exists */
+ let bks=null,bkWork='',bkPlan=null;const bk=async o=>{const r=await call({bk:o});if(!r||!r.ok)throw Error('backup '+(r?.status||'net'));return r.json()};
+ const dec=v=>'mapValue'in v?Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,dec(x)])):'arrayValue'in v?(v.arrayValue.values||[]).map(dec):'nullValue'in v?null:'integerValue'in v?+v.integerValue:Object.values(v)[0];
+ const docs=(j,k)=>(j[k]||[]).filter(x=>x.document).map(x=>[x.document.name.split('/').pop(),dec({mapValue:{fields:x.document.fields||{}}})]);
+ const when2=t=>day(t)+' '+clock(t);
+ c.bkPanel=()=>{if(me()?.r!=='owner'||!PUSH_URL)return'';if(!bks&&!bkWork){bkWork='list';bk({op:'list'}).then(j=>{bks=j.L}).catch(()=>{bks='x'}).finally(()=>{bkWork='';paint()})}
+  const L=Array.isArray(bks)?bks:[];return `<section class="panel" id="bk"><h2>النسخة الاحتياطية</h2><p class="m">نسخة كل أسبوعين لحالها، محفوظة خارج Firebase. فيها الشقق والمكونات والحسابات والسجل والبلاغات، بدون الصور لأن حجمها كبير.</p>${bks==='x'?'<p class="alert">ما قدرت أوصل للنسخ الآن.</p>':!bks?'<p class="m" role="status">جاري التحميل…</p>':L.length?L.map(t=>`<div class="per"><strong>${when2(t)}</strong>${bkPlan?.t===t?`<p class="fine">${bkPlan.say}</p>${bkPlan.n?`<div class="chips"><button class="k" aria-pressed="true" data-a="bkYes">نعم، رجّعها</button><button data-a="bkNo">تراجع</button></div>`:''}`:`<div class="chips"><button data-a="bkGet" data-v="${t}">تنزيل</button><button data-a="bkBack" data-v="${t}">رجّع المحذوف</button></div>`}</div>`).join(''):'<p class="m">ما فيه نسخ للحين.</p>'}<button class="btn alt" data-a="bkNow">${bkWork==='now'?'جاري أخذ النسخة…':'خذ نسخة الآن'}</button></section>`};
+ const bkRun=(name,p,bad)=>{bkWork=name;p.catch(e=>{console.error(e);S.msg=bad}).finally(()=>{bkWork='';paint()})};
+ Object.assign(act,{
+  bkNow:()=>{if(bkWork)return;bkRun('now',bk({op:'now'}).then(j=>{bks=j.L;S.msg='انحفظت نسخة جديدة'}),'ما انحفظت النسخة. حاول مرة ثانية.')},
+  bkGet:v=>{bkRun('get',bk({op:'get',t:+v}).then(j=>{const o=Object.fromEntries(Object.keys(j).filter(k=>Array.isArray(j[k])).map(k=>[k,Object.fromEntries(docs(j,k))])),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({at:new Date(+v).toISOString(),...o},null,1)],{type:'application/json'}));a.download='tajheez backup '+new Date(+v+108e5).toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}),'ما نزلت النسخة. حاول مرة ثانية.')},
+  bkBack:v=>{bkRun('plan',bk({op:'get',t:+v}).then(async j=>{const have=new Set(S.units.map(u=>String(u.id))),U0=docs(j,'units').filter(([i])=>!have.has(i)),logs=new Set((await db.collection('log').get()).docs.map(d=>d.id)),G=docs(j,'log').filter(([i])=>!logs.has(i));
+   bkPlan={t:+v,U0,G,n:U0.length+G.length,say:U0.length+G.length?`محذوف وموجود في النسخة: ${U0.length?'شقق ('+U0.map(x=>esc(x[1].name)).join('، ')+')':''}${U0.length&&G.length?' و':''}${G.length?G.length+' من سجل التنظيف':''}. الصور المحذوفة ما ترجع.`:'ما فيه شي محذوف. كل اللي في النسخة موجود عندك.'}}),'ما قدرت أفتح النسخة. حاول مرة ثانية.')},
+  bkNo:()=>{bkPlan=null},
+  bkYes:()=>{const p=bkPlan;bkPlan=null;if(!p)return;const W=[...p.U0.map(([i,d])=>['units/'+i,{...d,st:'ready',who:'',redo:null,see:d.team||[]}]),...p.G.map(([i,d])=>['log/'+i,d])];
+   bkRun('back',(async()=>{for(let i=0;i<W.length;i+=300){const w=db.batch();W.slice(i,i+300).forEach(([q,d])=>w.set(db.doc(q),d));await w.commit()}S.msg='رجع المحذوف: '+W.length})(),'ما رجعت كل البيانات. حاول مرة ثانية.')}});
  const clean2=()=>{const l=S.lang;act.close();S.lang=l};
  const inboxSeen=()=>{const t=Date.now(),m=me();for(const k in S.inbox)S.inbox[k].forEach(x=>x.new=0);m.bell=t};
  c.banner=l=>{const t=T[l],ios=/iPhone|iPad/.test(navigator.userAgent),box=(x,b='')=>`<section class="panel" id="push"><p>${x}</p>${b}</section>`;

@@ -1,5 +1,6 @@
 """Tapping a notice (in the list or on the phone) opens what it is about; deleting and the 12-hour limit."""
-import re,pathlib,time
+import os,re,pathlib,time
+os.environ['PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS']='1' # sw.js fetches too
 here=pathlib.Path(__file__).resolve().parent;src=(here/'walk.py').read_text()
 i=src.index("  o,s,w,x=[go(dev())");head=src[:i].replace("pathlib.Path(__file__).resolve().parents[2]","here.parents[1]").replace("pathlib.Path(__file__).parent","here")
 body='''
@@ -29,8 +30,8 @@ body='''
   # the phone notice itself, through the real service worker
   ctx=b.new_context(permissions=['notifications'],viewport={'width':390,'height':844});p=ctx.new_page();other=ctx.new_page()
   p.expose_binding('__send',send);p.expose_binding('__auth',auth)
-  p.route('https://www.gstatic.com/**',lambda r:r.fulfill(content_type='text/javascript',body=(here/'fake-firebase.js').read_text() if 'app-compat' in r.request.url else ''))
-  p.route('**/config.js',lambda r:r.fulfill(content_type='text/javascript',body="const FIREBASE_CONFIG={apiKey:'t',projectId:'t'},VAPID_KEY='',PUSH_URL='',OWNER_EMAIL='o@x';"))
+  ctx.route('https://www.gstatic.com/**',lambda r:r.fulfill(content_type='text/javascript',body=(here/'fake-firebase.js').read_text() if 'app-compat' in r.request.url else ''))
+  ctx.route('https://fonts.*/**',lambda r:r.abort());ctx.route('**/config.js',lambda r:r.fulfill(content_type='text/javascript',body="const FIREBASE_CONFIG={apiKey:'t',projectId:'t'},VAPID_KEY='',PUSH_URL='',OWNER_EMAIL='o@x';"))
   p.goto(URL);p.evaluate('d=>__push(d)',DB);p.click('[data-a=google]');pages.append(p);pump(4);p.evaluate("navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>1)");p.wait_for_timeout(500);sw=ctx.service_workers[0]
   tap="""async([t,b])=>{await registration.showNotification(t,{body:b,data:{id:''}});const n=(await registration.getNotifications()).find(x=>x.title===t);dispatchEvent(new NotificationEvent('notificationclick',{notification:n}));await new Promise(r=>setTimeout(r,500));return (await registration.getNotifications()).length}"""
   sw.evaluate(tap,['بلاغ جديد','Waha Grand']);p.wait_for_timeout(1500);assert at(p)==',issues,0',at(p)

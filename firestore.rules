@@ -54,8 +54,12 @@ service cloud.firestore {
         && request.resource.data.who == request.auth.uid && request.resource.data.see == [request.auth.uid]
         && resource.data.get('gone', 1) != 0   // the guest is still inside
         && resource.data.st in ['dirty','doing'] && request.resource.data.st in ['doing','review']
-        && changed().hasOnly(['st','who','see','done','ph','sup','scent','ins','rpt','rep','late','t0','t1','spent','chat','redo'])
+        && changed().hasOnly(['st','who','see','done','ph','sup','scent','ins','rpt','rep','late','t0','t1','spent','chat','redo','ack','lack'])
         && (resource.data.rpt == null || !changed().hasAny(['ins','rpt']));
+      // "I got the task": also before the guest leaves; the first worker to say it takes the task
+      allow update: if worker() && request.auth.uid in resource.data.see && resource.data.st == 'dirty'
+        && request.resource.data.who == request.auth.uid && request.resource.data.see == [request.auth.uid]
+        && changed().hasOnly(['who','see','ack']) && request.resource.data.ack is int;
       allow update: if worker() && resource.data.who == request.auth.uid && resource.data.st == 'review' && changed().hasOnly(['chat']);
     }
     // bookings copied from Qisma by worker/ (no prices or guest names); supervisors mark who has left
