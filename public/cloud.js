@@ -100,10 +100,11 @@ const cloud=(()=>{
   const unit=(o,id)=>({...o,who:o.who||null}),keep=(o,id)=>({...o,_id:id});
   if(boss()){on(db.collection('units'),q=>take('units',q.docs,unit));on(db.collection('issues'),q=>take('issues',q.docs.sort((a,b)=>b.data().t-a.data().t),keep));on(db.collection('low'),q=>take('low',q.docs,o=>o));
    on(db.collection('invites'),q=>{S.inv=q.docs.map(d=>({...d.data(),id:d.id}));paint()});on(db.collection('outs').where('t','>',Date.now()-5*864e5),q=>take('outs',q.docs,(o,id)=>({...o,id})));subs.push(db.doc('qisma/now').onSnapshot(d=>{if(d.exists){const x=d.data();S.bk={at:x.at,ok:x.ok||0,units:x.units||[],list:x.list||[]};paint()}},e=>console.error(e)));call({sync:1});
-   on(db.collection('log').orderBy('ok','desc').limit(80),q=>take('log',q.docs,keep));on(db.collection('users'),q=>{take('users',q.docs.filter(d=>!d.data().moved),(o,id)=>({...o,id}));S.users.forEach(x=>{if(x.st==='on'&&x.inv&&!x.seen&&x.inv<Date.now())x.st='off'});S.to??=crew()[0]?.id??null});inbox('boss','boss')}
+   on(db.collection('log').orderBy('ok','desc').limit(80),q=>take('log',q.docs,keep));on(db.collection('users'),q=>{const gone=q.docs.filter(d=>d.data().moved==='x');if(gone.length&&me()?.r==='owner'&&!swept){swept=1;gone.forEach(d=>d.ref.delete().catch(()=>{}))} /* deleted before the rules allowed it */
+    take('users',q.docs.filter(d=>!d.data().moved),(o,id)=>({...o,id}));S.users.forEach(x=>{if(x.st==='on'&&x.inv&&!x.seen&&x.inv<Date.now())x.st='off'});S.to??=crew()[0]?.id??null});inbox('boss','boss')}
   else{on(db.collection('units').where('see','array-contains',uid),q=>take('units',q.docs,unit));inbox(uid,'work');
    on(db.doc('plan/'+uid),d=>{S.plan=d.exists?d.data().list||[]:[];paint()});on(db.doc(`stats/${uid}/m/${ymd().slice(0,7)}`),d=>{S.mine=d.exists?d.data():null;paint()})}}
- let greeted=0;
+ let greeted=0,swept=0;
  function signed(user){
   subs.forEach(f=>f());subs=[];base={};ready=false;opened='';uid=user?.uid||null;
   if(!user){S={...JSON.parse(js(EMPTY)),f:S.f,msg:S.msg};c.boot=false;fromLink();return paint()}
@@ -130,7 +131,7 @@ const cloud=(()=>{
  async function addUser(tel,v,pin,data,as){const name='s'+Date.now(),app=firebase.initializeApp(FIREBASE_CONFIG,name); // second app, so the supervisor stays signed in
   try{const r=await app.auth().createUserWithEmailAndPassword(as||mail(tel,v),pin);await db.doc('users/'+r.user.uid).set(data);await app.auth().signOut();return r.user.uid}finally{app.delete()}}
  c.submit=async(f,name,tel,p)=>{try{
-  if(tel.includes('@')){await db.doc('invites/'+tel).set({r:newRole(),name:name.slice(0,60),lang:newRole()==='sup'?'ar':S.add?.lang||'ar',by:uid,t:Date.now()});S.nf=0;S.f.name=S.f.tel='';S.msg='أُضيف '+name+'. يدخل بزر Google بنفس البريد';return}
+  if(tel.includes('@')){const had=(await db.collection('users').where('tel','==',tel).get()).docs.find(d=>d.data().moved==='x');if(had){await had.ref.update({st:'on',moved:null});S.nf=0;S.f.name=S.f.tel='';S.msg='رجع '+had.data().name+' للفريق بنفس حسابه';return}await db.doc('invites/'+tel).set({r:newRole(),name:name.slice(0,60),lang:newRole()==='sup'?'ar':S.add?.lang||'ar',by:uid,t:Date.now()});S.nf=0;S.f.name=S.f.tel='';S.msg='أُضيف '+name+'. يدخل بزر Google بنفس البريد';return}
   const v=await version(tel);
   if(f==='login')await auth.signInWithEmailAndPassword(mail(tel,v),p);
   else if(f==='reg'){pending={r:'work',name:name.slice(0,60),tel,st:'new',lang:S.f.lang,seen:0,bell:0};await auth.createUserWithEmailAndPassword(mail(tel,v),p)}
@@ -145,7 +146,9 @@ const cloud=(()=>{
   uninv:v=>{db.doc('invites/'+v).delete().then(()=>{S.msg='انلغت الدعوة';paint()}).catch(fail)},
   google:()=>{const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});auth.signInWithPopup(p).catch(e=>{if(/popup-blocked|not-supported/.test(e.code))return auth.signInWithRedirect(p);if(!/popup-closed|cancelled/.test(e.code)){err=code(e);draw()}})},
   exit:()=>{kept=null;flush();if(pending0()){S.msg=T[boss()?'ar':S.lang].offX;return}said={};localStorage.removeItem('tajheez-tr');auth.signOut()},ask:v=>{sure=v;shown=null},
-  lock:v=>{const x=user(v);if(x.r!=='work'&&me().r!=='owner')return;x.st='off';sure=0;const n=S.units.filter(u=>u.who===x.id&&u.st!=='ready');n.forEach(u=>u.who=null);S.units.forEach(u=>{if(u.team)u.team=u.team.filter(i=>i!==x.id);if(u.alt===x.id)u.alt=null});S.msg='أُوقف حساب '+x.name+(n.length?'. اختر عامل ثاني لمهامه من صفحة الشقق':'')},
+  /* deleted: signed out at once and gone from the lists; the number can be used again. The record itself goes as soon as firestore.rules allow it */
+  delP:v=>{const x=user(v);if(!x||x.r==='owner'||me().r!=='owner')return;sure=0;S.msg='انحذف '+x.name+freeUp(x);S.users=S.users.filter(y=>y.id!==v);
+   (async()=>{const w=db.batch(),ref=db.doc('users/'+v);w.update(ref,{st:'off',moved:'x'});if(x.tel&&!x.tel.includes('@'))w.set(db.doc('logins/'+x.tel),{v:await version(x.tel)+1});await w.commit();ref.delete().catch(()=>{})})().catch(fail)},
   unlock:v=>{user(v).st='on';S.msg='رجع حساب '+user(v).name},accept:v=>{user(v).st='on';S.msg='صار '+user(v).name+' من الفريق'},reject:v=>{user(v).st='off'},
   who:v=>{const u=cur();if(u.who===v)return;u.who=v;if(u.st==='dirty')arm(u);if(u.st!=='review')tell('work',newK(u),u.id)},
   lang:v=>{S.lang=v;me().lang=v},
@@ -155,7 +158,7 @@ const cloud=(()=>{
   notif:()=>{Notification.requestPermission().then(p=>{if(p==='granted')token();draw()})},
   fresh:v=>{const x=user(v),n=newPin();sure=0;(async()=>{try{const old=await version(x.tel),{id:_,...d}=x,id=await addUser(x.tel,old+1,n,{...clean('users',d),seen:0});
     const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});await moveTo(x,id,w);shown={id,v:n}}catch(e){fail(e)}draw()})()},
-  delU:()=>{if(me().r!=='owner'){sure=0;S.msg='حذف الشقة للمشرف الرئيسي فقط';return}const id=S.ed.id;S.units=S.units.filter(x=>x.id!==id);S.log=S.log.filter(x=>x.u!==id);S.issues=S.issues.filter(x=>x.u!==id);S.low=S.low.filter(x=>x.u!==id);clean2();S.msg='انحذفت الشقة';flush();
+  delU:()=>{if(me().r!=='owner'){sure=0;S.msg='حذف الشقة للمشرف الرئيسي فقط';return}const id=S.open;hideQ(cur()?.q);S.units=S.units.filter(x=>x.id!==id);S.log=S.log.filter(x=>x.u!==id);S.issues=S.issues.filter(x=>x.u!==id);S.low=S.low.filter(x=>x.u!==id);clean2();S.msg='انحذفت الشقة';flush();
     for(const k of['log','photos'])db.collection(k).where('u','==',id).get().then(q=>q.docs.forEach(d=>d.ref.delete())).catch(fail)}});
  /* the monthly report reads that month once, and again only after a new approval */
  const mlog={};c.month=(a,b)=>{const top=S.log[0]?.ok||0,k=mlog[a];if(!k||k.top!==top){const keep=k?.L||null;mlog[a]={top,L:keep};db.collection('log').where('ok','>',a-1).where('ok','<',b).get().then(q=>{mlog[a]={top,L:q.docs.map(d=>d.data())};paint()}).catch(e=>{console.error(e);mlog[a].L??=[];paint()})}return mlog[a].L};

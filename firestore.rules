@@ -32,7 +32,7 @@ service cloud.firestore {
         && (request.resource.data.seen == resource.data.seen || request.resource.data.seen >= resource.data.seen + 300000);
       allow update: if owner() && resource.data.r != 'owner' && changed().hasOnly(['st','moved']);
       allow update: if sup() && resource.data.r == 'work' && changed().hasOnly(['st','moved']);
-      allow delete: if false;
+      allow delete: if owner() && resource.data.r != 'owner' && resource.data.st == 'off';   // stopped first, then deleted
     }
     // people added by Gmail: the account is made on their first Google sign-in, with the role written here
     match /invites/{mail} {

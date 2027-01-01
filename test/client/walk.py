@@ -170,6 +170,18 @@ with sync_playwright() as pw:
   if s.locator('[data-a=close]').count():s.click('[data-a=close]')
   DB[uk]['st']='ready';pump()
   if o.locator('[data-a=close]').count():o.click('[data-a=close]')
-  tab(o,'flats');o.click(f'[data-a=open][data-v="{u}"]');o.click('[data-a=det]');o.click('[data-a=edit]')
-  o.click('[data-a=askS][data-v=unit]');o.click('[data-a=delU]');pump(4);assert uk not in DB and not any(k.startswith(('photos/','log/')) and v['u']==int(u) for k,v in DB.items())
+  # deleting a unit: asked on its own page, only the main supervisor, with everything that belongs to it; "no" changes nothing
+  tab(s,'flats');s.click(f'[data-a=open][data-v="{u}"]');assert s.locator('[data-a=askS]').count()==0
+  tab(o,'flats');o.click(f'[data-a=open][data-v="{u}"]');o.click('[data-a=askS][data-v=unit]');assert 'شقة 5 ب' in o.inner_text('#del') and 'مهمة شغالة' not in o.inner_text('#del');o.click('#del [data-a=askS]');pump();assert uk in DB and o.locator('#del').count()==0
+  o.click('[data-a=askS][data-v=unit]');o.click('[data-a=delU]');pump(4);assert uk not in DB and not any(k.startswith(('photos/','log/')) and v['u']==int(u) for k,v in DB.items()) and o.locator('.unit').count()==1
+  # a unit with a running task and a Qisma booking: the worker's list empties, and the unit does not come back as "waiting to be added"
+  DB[wk].update(st='doing',who=N,see=[N]);pump();assert 'Waha Grand' in T(x);o.click(f'[data-a=open][data-v="{wk[6:]}"]');o.click('[data-a=askS][data-v=unit]');assert 'مهمة شغالة عند Rafiq' in o.inner_text('#del');o.click('[data-a=delU]');pump(4);assert wk not in DB and 'Waha Grand' not in T(x) and 'outs/hide-u_waha' in DB
+  tab(o,'units');assert o.locator('[data-a=fromQ]').count()==0;tab(o,'flats');o.click('[data-a=newU]');assert o.locator('[id="q-u_waha"]').count()==1;o.click('.back')
+  DB['qisma/now']['units'].append({'id':'u9','name':'شقة ثانية'});pump();tab(o,'units');o.click('[data-a=hideQ][data-v=u9]');pump();assert o.locator('[data-a=fromQ]').count()==0 and 'outs/hide-u9' in DB
+  # deleting a person: only the main supervisor; he is signed out at once, and his number can be added again
+  tab(s,'team');assert s.locator('[data-v^="del:"]').count()==0;tab(o,'team');o.click(f'[data-a=ask][data-v="del:{N}"]');assert 'ينحذف من الفريق' in T(o);o.click('[data-a=ask][data-v="0"]');pump();assert DB['users/'+N]['st']=='on'
+  o.click(f'[data-a=ask][data-v="del:{N}"]');o.click(f'[data-a=delP][data-v="{N}"]');pump(4);assert 'users/'+N not in DB or (DB['users/'+N]['st'],DB['users/'+N]['moved'])==('off','x');assert 'Rafiq' not in o.inner_text('#app .panel:has(h2)') and DB['logins/0500000003']['v']==3 and 'Rafiq' not in T(s).replace('انحذف Rafiq','')
+  assert x.locator('[data-a=begin]').count()==0;form(o);o.click('#a-work');o.click('[data-a=tl]') if o.locator('[data-a=tl]').count() else None;o.fill('#fname','Rafiq 2');o.fill('#ftel','0500000003');o.click('#addsup button.btn');pump(4);c6=o.inner_text('.code')
+  if x.locator('[data-a=exit]').count():x.click('[data-a=exit]')
+  pump();login(x,'0500000003',c2);assert x.locator('#fpin').count()==1;login(x,'0500000003',c6);assert x.locator('#fpin').count()==0 and 'Rafiq 2' in T(x),T(x)
   bad=[e for e in log if 'auth/invalid-credential' not in e];assert not bad,bad;print('ok',len(DB),'biggest doc',big)
