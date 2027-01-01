@@ -10,7 +10,9 @@ service cloud.firestore {
     function known() { return signed() && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
     function sup() { return known() && mine().r == 'sup' && mine().st == 'on'; }
     function boss() { return owner() || sup(); }
-    function worker() { return known() && mine().r == 'work' && mine().st == 'on'; }
+    function worker() { return known() && mine().r == 'work' && mine().st == 'on' && inTime(mine()); }
+    // a personal invitation ('inv' is the time it ends) opens nothing when it was not used in time
+    function inTime(u) { return u.get('inv', 0) == 0 || u.seen > 0 || request.time.toMillis() < u.inv; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function textOk(k, max) { return request.resource.data[k] is string && request.resource.data[k].size() <= max; }
 
@@ -25,7 +27,7 @@ service cloud.firestore {
           || (owner() && request.resource.data.r == 'owner' && request.resource.data.st == 'on'));
       allow create: if owner() && request.resource.data.r in ['sup','work'];
       allow create: if sup() && request.resource.data.r == 'work';
-      allow update: if signed() && request.auth.uid == id && changed().hasOnly(['lang','seen','bell','tok'])
+      allow update: if signed() && request.auth.uid == id && inTime(resource.data) && changed().hasOnly(['lang','seen','bell','tok'])
         // the last-seen time only moves forward, at most every 5 minutes
         && (request.resource.data.seen == resource.data.seen || request.resource.data.seen >= resource.data.seen + 300000);
       allow update: if owner() && resource.data.r != 'owner' && changed().hasOnly(['st','moved']);

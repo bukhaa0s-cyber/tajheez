@@ -26,49 +26,56 @@ body='''
     p.click(f'[id="p-{i}"]');p.wait_for_selector('.shot:not([disabled])')
     for _ in range(n):p.click('#shot');p.wait_for_timeout(60)
     p.click('#camx');pump(1)
-  o.context.grant_permissions(['camera','microphone']);o.click('[data-a=open][data-v="1"]');o.click('[data-a=edit]');shoot(o,'ref:s1',1);o.screenshot(path=out/'s2.png',full_page=True);o.click('[data-a=saveU]');pump()
+  o.context.grant_permissions(['camera','microphone']);tab(o,'flats');o.click('[data-a=open][data-v="1"]');o.click('[data-a=det]');o.click('[data-a=edit]');o.click('[data-a=opS][data-v=s1]');shoot(o,'ref:s1',1);o.screenshot(path=out/'s2.png',full_page=True);o.click('[data-a=saveU]');pump()
   R=DB['units/1']['spaces'][0]['ref'];assert len(R)==1 and R[0].startswith('ph:ref') and DB['photos/'+R[0][3:]]['t']==4102444800000,R
-  o.click('.back');o.click('[data-a=bout]');pump();N=[z for k,z in DB.items() if k.startswith('inbox/W1/')][0];assert N['n'].startswith('Homey Inn، ') and 'শ্যাম্পু' in N['n'],N
+  o.click('.back');tab(o,'units');o.click('[data-a=bout]');pump();N=[z for k,z in DB.items() if k.startswith('inbox/W1/')][0];assert N['n'].startswith('Homey Inn، ') and 'শ্যাম্পু' in N['n'],N
   assert w.locator('.bring').count()==1 and 'টিস্যু' in w.inner_text('.bring') and 'Homey Inn' not in w.inner_text('#plan');w.screenshot(path=out/'s3.png',full_page=True)
   w.click('[data-a=begin]')
-  for z in('s1','s2','s3','s4'):shoot(w,'in:'+z);w.click('#ck-'+z)
-  w.screenshot(path=out/'s4.png',full_page=True);w.click('#rgo');pump()
+  # entry report: one photo of each place is enough, and nothing has to be said about a place that is fine
+  assert w.locator('.wait#rgo').count()==1
+  for z in('s1','s2','s3','s4'):shoot(w,'in:'+z,1)
+  w.screenshot(path=out/'s4.png',full_page=True);assert w.locator('.wait#rgo').count()==0;w.click('#rgo');pump();assert {k:v['ok'] for k,v in DB['units/1']['ins'].items()}=={'s1':'ok','s2':'ok','s3':'ok','s4':'ok'} and DB['units/1']['rpt']['bad']==0
   # the order, whatever the room
   order=w.evaluate("steps(cur(),'bn').map(s=>s.ks.map(k=>k.split('.').pop()))");flat=[k for s in order for k in s];ix=flat.index
   assert order[0]==['vent','search','strip'] and order[1]==['washer','spray'],order
   assert ix('spray')<ix('dishes')<ix('linen')<ix('arrange')<ix('dust')<ix('sanitize')<ix('towels')<ix('all')<ix('floor')<ix('m2') and flat[-1]=='m2' and 'm3' in order[2] and 'm1' in order[3],order
-  assert w.locator('[data-a=step]').count()==11 and w.locator('[data-c]').count()==3;w.screenshot(path=out/'s5.png',full_page=True)
-  # a finished step closes and the next one opens
-  for k in('vent','search','strip'):w.click(f'[id="c-{k}"]')
-  assert [e.get_attribute('data-c') for e in w.locator('[data-c]').all()]==['washer','s2.spray'],[e.get_attribute('data-c') for e in w.locator('[data-c]').all()];w.wait_for_timeout(500);w.screenshot(path=out/'s6.png')
-  # look ahead, then back; a step that is done can be opened again
-  w.click('[data-a=step][data-v="4"]');assert w.locator('.ref').count()==1 and w.locator('[id="c-s1.linen"]').count()==1;w.screenshot(path=out/'s7.png');w.click('[data-a=step][data-v="1"]');assert w.locator('[data-c]:checked').count()==3;w.click('[data-a=step][data-v="1"]');assert w.locator('[data-c]').count()==0
-  w.click('[data-a=step][data-v="2"]');w.click('[id="c-washer"]');w.click('[id="c-s2.spray"]');assert w.locator('[id="c-s3.dishes"]').count()==1
-  # something left: the red list opens the right step
-  w.click('#fin');w.click('.todo >> nth=-2');assert w.locator('#s-good').count()==1
+  # one step fills the screen: its tasks, one speaker, one "done"
+  at=lambda:w.get_attribute('.panel.one','id');assert at()=='q-1' and w.locator('.prog button').count()==11 and w.locator('.lst>div').count()==3 and w.locator('[data-c]').count()==0 and w.locator('#sdone').count()==1;w.screenshot(path=out/'s5.png',full_page=True)
+  w.click('#sdone');pump();assert at()=='q-2' and DB['units/1']['done']==['vent','search','strip'] and list(DB['units/1']['lack']['_t'])==['1'],(at(),DB['units/1']['done']);w.screenshot(path=out/'s6.png')
+  # back to a finished step, and on again; looking ahead changes nothing
+  w.click('.pv');assert at()=='q-1' and w.locator('.pv').count()==0;w.click('#sdone');assert at()=='q-2';w.click('[data-a=seg][data-v="4"]');assert w.locator('.ref').count()==1 and w.locator('.lst>div').count()==3;w.screenshot(path=out/'s7.png');w.click('[data-a=seg][data-v="2"]');w.click('#sdone');pump();assert at()=='q-3' and DB['units/1']['done'][3:]==['washer','s2.spray']
+  # the old list with every step is one press away, and back
+  w.click('[data-a=full]');assert w.locator('.stp').count()==11 and w.locator('[id="c-s3.dishes"]').count()==1;w.click('[data-a=full]');assert at()=='q-3'
   # listening: no Bengali voice on this phone, so the app's own speaking program answers
   w.evaluate("window.__n=0;const s=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...a){window.__n++;window.__len=(window.__len||0)+this.buffer.duration;return s.apply(this,a)};0")
-  has=w.evaluate("!!speech.voice('bn')");w.click('.spk.big >> nth=2');w.wait_for_function('window.__n>0',timeout=20000);assert w.locator('.spk.on').count()==1 and not has;w.click('.spk.on');assert w.locator('.spk.on').count()==0
+  has=w.evaluate("!!speech.voice('bn')");w.click('.spk.big');w.wait_for_function('window.__n>0',timeout=20000);assert w.locator('.spk.on').count()==1 and not has;w.click('.spk.on');assert w.locator('.spk.on').count()==0
   for l in('ar','en','ur','bn','am'):
     w.evaluate("window.__n=0;window.__len=0");w.evaluate("l=>speech.load().then(()=>speech.say(T[l].floor,l,null))",l);w.wait_for_function('window.__n>0',timeout=20000);assert w.evaluate('window.__len')>.5,l;w.evaluate('speech.stop()')
   # voice message to the supervisor: arrives as sound, with the words and the translation
-  w.click('#mic-chat');w.wait_for_selector('#rec.on');w.wait_for_timeout(1500);w.screenshot(path=out/'s8.png');w.click('#rec .ok');w.wait_for_timeout(500);pump(3)
+  w.click('.pb');w.click('#mic-chat');w.wait_for_selector('#rec.on');w.wait_for_timeout(1500);w.screenshot(path=out/'s8.png');w.click('#rec .ok');w.wait_for_timeout(500);pump(3)
   C=DB['units/1']['chat'];assert len(C)==1 and C[0]['n']['v'].startswith('ph:') and C[0]['n']['s']>=1 and DB['photos/'+C[0]['n']['v'][3:]]['d'].startswith('data:audio/'),C
   o.click('[data-a=open][data-v="1"]');pump(4);assert o.locator('#chat .aud').count()==1 and 'بكرة أجي' in o.inner_text('#chat') and heard[-1]=={'id':C[0]['n']['v'][3:],'from':'bn','to':'ar'},heard;o.locator('#chat').screenshot(path=out/'s9.png')
   o.evaluate("window.__n=0;const s=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...a){window.__n++;return s.apply(this,a)};0");o.click('#chat .aud');o.wait_for_function('window.__n>0',timeout=8000)
-  o.click('#mic-chat');o.wait_for_selector('#rec.on');o.wait_for_timeout(1000);o.click('#rec .ok');o.wait_for_timeout(400);pump(4);assert 'আগামীকাল আসুন' in w.inner_text('#chat') and w.locator('#chat .spk').count()==1,w.inner_text('#chat')
+  # a new message shows on the red button while the worker is on a step
+  w.click('[data-a=prob]');assert at()=='q-3' and w.locator('.pb i').count()==0;o.click('#mic-chat');o.wait_for_selector('#rec.on');o.wait_for_timeout(1000);o.click('#rec .ok');o.wait_for_timeout(400);pump(4);assert w.locator('.pb i').count()==1;w.click('.pb');pump();assert 'আগামীকাল আসুন' in w.inner_text('#chat') and w.locator('#chat .spk').count()==1,w.inner_text('#chat')
   # cancelling sends nothing; a voice note goes with a damage
   w.click('#mic-chat');w.wait_for_selector('#rec.on');w.wait_for_timeout(800);w.click('#rec .cx');pump();assert len(DB['units/1']['chat'])==2
   w.click('#i-leak');shoot(w,'iss',1);w.click('#mic-iss');w.wait_for_selector('#rec.on');w.wait_for_timeout(1000);w.click('#rec .ok');w.wait_for_timeout(400);w.click('#isend');pump(2);I=[z for k,z in DB.items() if k.startswith('issues/')][0];assert I['n']['v'].startswith('ph:') and I['n']['txt']=='',I
   # finish, approve: counted for the worker, and what ran out is brought next time
-  w.evaluate("S.full=1;draw()")
-  for i in range(w.locator('[data-c]').count()):w.locator('[data-c]').nth(i).check()
-  for k in('s1','s2'):w.click('#al-'+k)
-  for z in('s1','s2','s3','s4'):shoot(w,z)
-  for k in('tissue','toilet','shampoo','soap'):w.click('#ok-'+k)
-  w.click('#no-water');w.click('#s-good');w.click('#fin');pump();assert DB['units/1']['st']=='review',T(w)
-  o.evaluate("window.scrollTo(0,0)");pump(2);o.click('[data-a=look][data-v=s2]');o.wait_for_timeout(300);pump();assert len(DB['units/1']['spaces'][1]['ref'])==2
-  o.click('[data-a=approve]');pump(3);assert DB['units/1']['bring']==['water'] and DB['stats/W1/m/'+D(0)[:7]]=={'n':8,'first':7},DB['stats/W1/m/'+D(0)[:7]]
+  w.click('[data-a=prob]');seen=[]
+  while w.locator('#sdone').count():
+    n=at();seen.append(n)
+    if n=='q-8':w.click('#no-water');w.click('#lg-s1-g0');w.click('#lg-s1-g0');assert w.locator('.r[aria-pressed=true]').count()==1
+    if n=='q-10':
+      w.click('#sdone');assert at()=='q-10' and w.locator('.miss').count()==5,'photos first'
+      for z in('s1','s2','s3','s4'):shoot(w,z)
+      w.click('#s-good');assert at()=='q-10','the step stays until it is confirmed'
+    w.click('#sdone');pump(1);assert len(seen)<12,seen
+  assert seen==['q-%d'%i for i in range(3,12)],seen
+  U=DB['units/1'];assert U['sup']=={'water':'out','tissue':'ok','toilet':'ok','shampoo':'ok','soap':'ok'} and {'s1.all','s2.all'}<=set(U['done']) and [int(k) for k in U['lack']['_t']]==list(range(1,12)),(U['sup'],U['lack'])
+  w.click('#fin');pump();assert DB['units/1']['st']=='review',T(w)
+  o.evaluate("window.scrollTo(0,0)");pump(2);assert o.locator('.shot1').count()==4 and o.locator('.nav').count()==0 and o.locator('.car img').count()==8;o.click('[data-a=det]');o.click('[data-a=look][data-v=s2]');o.wait_for_timeout(300);pump();assert len(DB['units/1']['spaces'][1]['ref'])==2
+  o.click('[data-a=det]');o.click('[data-a=approve]');pump(3);G=[z for k,z in DB.items() if k.startswith('log/')][0];assert sorted(map(int,G['tl']))==list(range(1,12)) and 'أطول الخطوات' in (tab(o,'month') or pump(3) or T(o));assert DB['units/1']['bring']==['water'] and DB['stats/W1/m/'+D(0)[:7]]=={'n':8,'first':7},DB['stats/W1/m/'+D(0)[:7]]
   assert '8' in w.inner_text('#mine') and not any('data:' in json.dumps(z) for k,z in DB.items() if not k.startswith('photos/'))
   a=[p.evaluate('window.__ops||0') for p in pages];pump(6);assert a==[p.evaluate('window.__ops||0') for p in pages],'write loop'
   assert all(p.evaluate('document.documentElement.scrollWidth')==390 for p in pages);assert not log,log

@@ -88,7 +88,7 @@ const cloud=(()=>{
  function alertNow(x){if(VAPID_KEY||typeof Notification==='undefined'||Notification.permission!=='granted')return;const m=named(x);navigator.serviceWorker?.ready.then(r=>r.showNotification(m.title,{body:m.body,icon:'icon-192.png',dir:'auto'}))}
  /* a tapped phone notice: sw.js leaves what was tapped, and the page opens its place once the data is here */
  let want=null;const tray=()=>navigator.serviceWorker?.getRegistration?.().then(r=>r?.getNotifications?.()).then(L=>L?.forEach(n=>n.close())).catch(()=>{});
- const tapped=async()=>{try{const k=await caches.open('tap'),r=await k.match('tap');if(!r)return;await k.delete('tap');const x=await r.json();if(Date.now()-x.at<12e4){want={...x,till:Date.now()+2e4};paint()}}catch(e){}};
+ const tapped=async()=>{try{const k=await caches.open('tap'),r=await k.match('tap');if(!r)return;await k.delete('tap');const x=await r.json();if(x.id==='try'){if(gOn()&&gAt()==='bell'){gMove(1);paint()}return}if(Date.now()-x.at<12e4){want={...x,till:Date.now()+2e4};paint()}}catch(e){}};
  c.follow=()=>{if(!want||!ready||S.ed)return;const L=inboxAll(),same=L.filter(x=>x.n===want.body||x.n&&want.body.startsWith(x.n)),x=want.id&&L.find(x=>x._id===want.id)||same.find(x=>named(x).title===want.title)||L.find(x=>named(x).title===want.title)||same[0];
   if(x&&goTo(x)){want=null;return paint()}
   if(Date.now()>want.till){want=null;if(!S.bell){act.bell();paint()}}else setTimeout(paint,700)};
@@ -100,12 +100,13 @@ const cloud=(()=>{
   const unit=(o,id)=>({...o,who:o.who||null}),keep=(o,id)=>({...o,_id:id});
   if(boss()){on(db.collection('units'),q=>take('units',q.docs,unit));on(db.collection('issues'),q=>take('issues',q.docs.sort((a,b)=>b.data().t-a.data().t),keep));on(db.collection('low'),q=>take('low',q.docs,o=>o));
    on(db.collection('invites'),q=>{S.inv=q.docs.map(d=>({...d.data(),id:d.id}));paint()});on(db.collection('outs').where('t','>',Date.now()-5*864e5),q=>take('outs',q.docs,(o,id)=>({...o,id})));subs.push(db.doc('qisma/now').onSnapshot(d=>{if(d.exists){const x=d.data();S.bk={at:x.at,ok:x.ok||0,units:x.units||[],list:x.list||[]};paint()}},e=>console.error(e)));call({sync:1});
-   on(db.collection('log').orderBy('ok','desc').limit(80),q=>take('log',q.docs,keep));on(db.collection('users'),q=>{take('users',q.docs.filter(d=>!d.data().moved),(o,id)=>({...o,id}));S.to??=crew()[0]?.id??null});inbox('boss','boss')}
+   on(db.collection('log').orderBy('ok','desc').limit(80),q=>take('log',q.docs,keep));on(db.collection('users'),q=>{take('users',q.docs.filter(d=>!d.data().moved),(o,id)=>({...o,id}));S.users.forEach(x=>{if(x.st==='on'&&x.inv&&!x.seen&&x.inv<Date.now())x.st='off'});S.to??=crew()[0]?.id??null});inbox('boss','boss')}
   else{on(db.collection('units').where('see','array-contains',uid),q=>take('units',q.docs,unit));inbox(uid,'work');
    on(db.doc('plan/'+uid),d=>{S.plan=d.exists?d.data().list||[]:[];paint()});on(db.doc(`stats/${uid}/m/${ymd().slice(0,7)}`),d=>{S.mine=d.exists?d.data():null;paint()})}}
+ let greeted=0;
  function signed(user){
   subs.forEach(f=>f());subs=[];base={};ready=false;opened='';uid=user?.uid||null;
-  if(!user){S={...JSON.parse(js(EMPTY)),f:S.f,msg:S.msg};c.boot=false;return paint()}
+  if(!user){S={...JSON.parse(js(EMPTY)),f:S.f,msg:S.msg};c.boot=false;fromLink();return paint()}
   c.boot=true;paint();S.me=uid;const ref=db.doc('users/'+uid),google=user.providerData?.some(p=>p.providerId==='google.com');
   subs.push(ref.onSnapshot(async d=>{
    if(!d.exists){if(d.metadata?.fromCache)return;let p=pending;pending=null;
@@ -113,19 +114,27 @@ const cloud=(()=>{
      if(em===OWNER_EMAIL)p={...b,r:'owner'};else{const v=await db.doc('invites/'+em).get();p=v.exists?{...b,r:v.data().r,name:v.data().name,lang:v.data().lang||'ar'}:{...b,r:'work',st:'new',lang:S.f.lang}}}catch(e){err=code(e);return auth.signOut()}
     if(!p){err='eWrong';return auth.signOut()}
     const jid=rid();return ref.set(p).then(()=>p.st==='on'&&p.r!=='owner'&&db.doc('invites/'+p.tel).delete().catch(()=>{})).then(()=>p.st==='new'&&db.doc('inbox/boss/items/'+jid).set({k:'join',u:null,n:p.name,t:Date.now()}).then(()=>ring('boss',jid))).catch(()=>{err='eBad';auth.signOut()})}
-   const m={...d.data(),id:uid};c.boot=false;S.lang=m.lang;
+   const m={...d.data(),id:uid};if(m.inv&&!m.seen&&(m.inv<Date.now()||m.st==='off')){err='iBad';return auth.signOut()}const first=m.inv&&!m.seen&&m.st==='on'&&!greeted;if(m.st==='off'&&linkCode())return auth.signOut();c.boot=false;S.lang=m.lang;
    S.users=S.users.some(x=>x.id===uid)?S.users.map(x=>x.id===uid?m:x):[...S.users,m]; // screen copy and server copy always move together
-   open(m);base['users/'+uid]=clean('users',m);if(ready&&Date.now()-(m.seen||0)>6e5&&Date.now()-seenAt>6e5){seenAt=Date.now();ref.update({seen:seenAt}).catch(()=>{})}paint()},e=>{console.error(e);err=code(e);auth.signOut()}))}
+   open(m);base['users/'+uid]=clean('users',m);if(ready&&Date.now()-(m.seen||0)>6e5&&Date.now()-seenAt>6e5){seenAt=Date.now();ref.update({seen:seenAt}).catch(()=>{})}if(ready)burn().catch(()=>{});if(first){greeted=1;tell('boss','in',null,m.name);S.page='in'}paint()},e=>{console.error(e);err=code(e);auth.signOut()}))}
 
  /* ---- accounts ---- */
- async function addUser(tel,v,pin,data){const name='s'+Date.now(),app=firebase.initializeApp(FIREBASE_CONFIG,name); // second app, so the supervisor stays signed in
-  try{const r=await app.auth().createUserWithEmailAndPassword(mail(tel,v),pin);await db.doc('users/'+r.user.uid).set(data);await app.auth().signOut();return r.user.uid}finally{app.delete()}}
+ /* personal invitation: a one-time account name and password made from 8 digits. The first entry changes the password to a random one that nobody knows, so the link works once;
+    firestore.rules refuses an invitation that was not used before its time ended. The fragment (#i=) never leaves the phone */
+ const invMail=k=>`i${k}.inv@${FIREBASE_CONFIG.projectId}.firebaseapp.com`,invPass=k=>k+'#inv',BURN='tajheez-burn';
+ const burn=()=>{let b=0;try{b=localStorage.getItem(BURN)}catch(e){}if(!b||!auth.currentUser)return Promise.resolve();return auth.currentUser.updatePassword([...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(36)).join('')).then(()=>localStorage.removeItem(BURN))};
+ c.useInv=async k=>{try{await auth.signInWithEmailAndPassword(invMail(k),invPass(k));try{localStorage.setItem(BURN,1)}catch(e){}try{await burn()}catch(e){console.error(e.code||e);if(/credential|expired|not-found/.test(e.code)){await auth.signOut();return'iBad'}}return''}catch(e){const r=code(e);return r==='eWrong'?'iBad':r}};
+ c.makeInv=async x=>{const k=inv8(),till=Date.now()+DAY1,{id:_,nid:_2,...d}=x,id=await addUser(null,0,invPass(k),{...clean('users',d),st:'on',seen:0,inv:till},invMail(k));x.nid=id;if(x.id)await moveTo(x,id);return k};
+ /* the same person on a new account: the old phone is signed out and the tasks follow */
+ const moveTo=async(x,id,w=db.batch())=>{w.update(db.doc('users/'+x.id),{st:'off',moved:id});S.units.filter(u=>u.who===x.id||u.alt===x.id||u.team?.includes(x.id)).forEach(u=>{const team=(u.team||[]).map(i=>i===x.id?id:i),who=u.who===x.id?id:u.who||'';w.update(db.doc('units/'+u.id),{who,team,alt:u.alt===x.id?id:u.alt||null,see:who?[who]:team})});await w.commit();const ym=ymd().slice(0,7),rec=await db.doc(`stats/${x.id}/m/${ym}`).get();if(rec.exists)await db.doc(`stats/${id}/m/${ym}`).set(rec.data())};
+ async function addUser(tel,v,pin,data,as){const name='s'+Date.now(),app=firebase.initializeApp(FIREBASE_CONFIG,name); // second app, so the supervisor stays signed in
+  try{const r=await app.auth().createUserWithEmailAndPassword(as||mail(tel,v),pin);await db.doc('users/'+r.user.uid).set(data);await app.auth().signOut();return r.user.uid}finally{app.delete()}}
  c.submit=async(f,name,tel,p)=>{try{
-  if(tel.includes('@')){await db.doc('invites/'+tel).set({r:newRole(),name:name.slice(0,60),lang:newRole()==='sup'?'ar':S.add?.lang||'ar',by:uid,t:Date.now()});S.f.name=S.f.tel='';S.msg='أُضيف '+name+'. يدخل بزر Google بنفس البريد';return}
+  if(tel.includes('@')){await db.doc('invites/'+tel).set({r:newRole(),name:name.slice(0,60),lang:newRole()==='sup'?'ar':S.add?.lang||'ar',by:uid,t:Date.now()});S.nf=0;S.f.name=S.f.tel='';S.msg='أُضيف '+name+'. يدخل بزر Google بنفس البريد';return}
   const v=await version(tel);
   if(f==='login')await auth.signInWithEmailAndPassword(mail(tel,v),p);
   else if(f==='reg'){pending={r:'work',name:name.slice(0,60),tel,st:'new',lang:S.f.lang,seen:0,bell:0};await auth.createUserWithEmailAndPassword(mail(tel,v),p)}
-  else{const n=newPin(),id=await addUser(tel,v,n,{r:newRole(),name:name.slice(0,60),tel,st:'on',lang:newRole()==='sup'?'ar':S.add?.lang||'ar',seen:0,bell:0});shown={id,v:n};S.f.name=S.f.tel='';S.msg=(newRole()==='sup'?'أُضيف المشرف ':'أُضيف العامل ')+name}
+  else{const n=newPin(),id=await addUser(tel,v,n,{r:newRole(),name:name.slice(0,60),tel,st:'on',lang:newRole()==='sup'?'ar':S.add?.lang||'ar',seen:0,bell:0});shown={id,v:n};S.nf=0;S.f.name=S.f.tel='';S.msg=(newRole()==='sup'?'أُضيف المشرف ':'أُضيف العامل ')+name}
   pin=''}catch(e){console.error(e.code||e);pending=null;err=code(e)}};
  const approve0=act.approve;
  Object.assign(act,{
@@ -145,7 +154,7 @@ const cloud=(()=>{
   no:v=>{const u=cur();if(u.sup[v]==='out')return;u.sup[v]='out';db.doc(`low/${u.id}_${v}`).set({k:v,u:u.id}).catch(fail);tell('boss','low',u.id)},
   notif:()=>{Notification.requestPermission().then(p=>{if(p==='granted')token();draw()})},
   fresh:v=>{const x=user(v),n=newPin();sure=0;(async()=>{try{const old=await version(x.tel),{id:_,...d}=x,id=await addUser(x.tel,old+1,n,{...clean('users',d),seen:0});
-    const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});w.update(db.doc('users/'+x.id),{st:'off',moved:id});S.units.filter(u=>u.who===x.id||u.alt===x.id||u.team?.includes(x.id)).forEach(u=>{const team=(u.team||[]).map(i=>i===x.id?id:i),who=u.who===x.id?id:u.who||'';w.update(db.doc('units/'+u.id),{who,team,alt:u.alt===x.id?id:u.alt||null,see:who?[who]:team})});await w.commit();shown={id,v:n};const ym=ymd().slice(0,7),rec=await db.doc(`stats/${x.id}/m/${ym}`).get();if(rec.exists)await db.doc(`stats/${id}/m/${ym}`).set(rec.data())}catch(e){fail(e)}draw()})()},
+    const w=db.batch();w.set(db.doc('logins/'+x.tel),{v:old+1});await moveTo(x,id,w);shown={id,v:n}}catch(e){fail(e)}draw()})()},
   delU:()=>{if(me().r!=='owner'){sure=0;S.msg='حذف الشقة للمشرف الرئيسي فقط';return}const id=S.ed.id;S.units=S.units.filter(x=>x.id!==id);S.log=S.log.filter(x=>x.u!==id);S.issues=S.issues.filter(x=>x.u!==id);S.low=S.low.filter(x=>x.u!==id);clean2();S.msg='انحذفت الشقة';flush();
     for(const k of['log','photos'])db.collection(k).where('u','==',id).get().then(q=>q.docs.forEach(d=>d.ref.delete())).catch(fail)}});
  /* the monthly report reads that month once, and again only after a new approval */
@@ -166,6 +175,7 @@ const cloud=(()=>{
   bkNo:()=>{bkPlan=null},
   bkYes:()=>{const p=bkPlan;bkPlan=null;if(!p)return;const W=[...p.U0.map(([i,d])=>['units/'+i,{...d,st:'ready',who:'',redo:null,see:d.team||[]}]),...p.G.map(([i,d])=>['log/'+i,d])];
    bkRun('back',(async()=>{for(let i=0;i<W.length;i+=300){const w=db.batch();W.slice(i,i+300).forEach(([q,d])=>w.set(db.doc(q),d));await w.commit()}S.msg='رجع المحذوف: '+W.length})(),'ما رجعت كل البيانات. حاول مرة ثانية.')}});
+ addEventListener('hashchange',()=>{if(linkCode()&&me()?.st==='off')auth.signOut()});
  const clean2=()=>{const l=S.lang;act.close();S.lang=l};
  const inboxSeen=()=>{const t=Date.now(),m=me();for(const k in S.inbox)S.inbox[k].forEach(x=>x.new=0);m.bell=t};
  c.banner=l=>{const t=T[l],ios=/iPhone|iPad/.test(navigator.userAgent),box=(x,b='')=>`<section class="panel" id="push"><p>${x}</p>${b}</section>`;
@@ -195,6 +205,8 @@ const cloud=(()=>{
   hearing=0;paint()};
  const translateNew=()=>{if(ready&&me()?.st==='on'&&!document.hidden){clearTimeout(tq);tq=setTimeout(()=>sync(),50)}};
 
+ dev={perm:()=>typeof Notification==='undefined'||!('serviceWorker'in navigator)?'none':Notification.permission,ask:()=>Notification.requestPermission().then(p=>{if(p==='granted')token()}),
+  test:async()=>{const t=T[gl()],r=await navigator.serviceWorker.ready;c.chime('ring',1);await r.showNotification(t.gTn,{body:'🧹',icon:'icon-192.png',badge:'icon-192.png',dir:'auto',tag:'try',data:{id:'try'},vibrate:[180,90,180,90,420]})}};
  c.start=()=>{navigator.serviceWorker?.register('sw.js').catch(()=>{});
   if(FIREBASE_CONFIG.apiKey==='PASTE_HERE'){c.boot=false;app.innerHTML='<section class="panel"><h2>باقي ربط Firebase</h2><p>أضف بيانات المشروع في الملف config.js.</p></section>';return}
   firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});

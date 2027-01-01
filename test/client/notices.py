@@ -24,8 +24,9 @@ body='''
   for i,k,u in[('m','nMsg',2),('n','nNew',1),('r','nOk',3)]:DB['inbox/W1/items/'+i]={'k':k,'u':u,'n':DB['units/%d'%u]['name'],'t':now}
   pump(4)
   for k,want in[('m','2'),('n',''),('r','')]:
+    while w.evaluate('S.open')!=None:w.click('.back')
     if not w.evaluate('S.bell'):w.click('button.bell[data-a=bell]')
-    w.click(f'.nt[data-v={k}]');w.wait_for_timeout(100);assert w.evaluate("''+(S.open??'')")==want,k
+    w.click(f'.nt[data-v={k}]');w.wait_for_timeout(100);assert w.evaluate("''+(S.open??'')")==want and w.evaluate('S.pb')==(k=='m'),k
   pump();assert DB['units/1']['st']=='dirty' and DB['units/1']['who']=='';assert not log,log
   # the phone notice itself, through the real service worker
   ctx=b.new_context(permissions=['notifications'],viewport={'width':390,'height':844});p=ctx.new_page();other=ctx.new_page()
