@@ -4,7 +4,7 @@ import {chromium} from 'playwright';import a from 'node:assert/strict';
 import {P,FS,own,srv,put,get,set1,wait,account,unit,noisy} from './lab.mjs';
 const UA='Mozilla/5.0 (Linux; Android 14; SM-A155F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36',b=await chromium.launch(),sp=[{id:'s1',type:'bed',name:null,off:[],more:[],things:[]}];
 const phone=async(url,known)=>{const c=await b.newContext({viewport:{width:390,height:844},userAgent:UA});c.setDefaultTimeout(20000);if(known)await c.addInitScript(()=>localStorage.setItem('tajheez-guide','{"done":1}'));const p=await c.newPage();noisy(p);await p.goto('http://localhost:5055/'+url);return p};
-const enter=async p=>{await p.click('#g-gN');await p.click('#g-gN');await p.click('#g-codeGo')},refused=async p=>{await p.waitForSelector('#icode');a.ok((await p.innerText('#app')).includes(await p.evaluate(()=>T.en.iBad)),'the phone says why')};
+const enter=async p=>{await p.click('#g-gN');await p.click('#g-gN');await p.click('#g-codeGo')},refused=p=>p.waitForFunction(()=>document.getElementById('icode')&&document.getElementById('app').innerText.includes(T.en.iBad)&&!S.me);
 const login=(c,how='signInWithPassword')=>account(`i${c}.inv@${P}.firebaseapp.com`,c+'#inv',how),n=async(p,k)=>+((await get(p)).fields[k].integerValue||0);
 const S=(await account(`0500000002.1@${P}.firebaseapp.com`,'654321')).localId;await put('users/'+S,{r:'sup',name:'Salem',tel:'0500000002',st:'on',lang:'ar',seen:Date.now(),bell:0});
 const s=await phone('',1);await s.click('[data-a=page][data-v=tel]');await s.fill('#ftel','0500000002');await s.fill('#fpin','654321');await s.click('#login button.btn');await s.click('.nav [data-v=more]');await s.click('.rows [data-v=team]');
