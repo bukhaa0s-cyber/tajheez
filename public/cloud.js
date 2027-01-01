@@ -205,8 +205,9 @@ const cloud=(()=>{
   hearing=0;paint()};
  const translateNew=()=>{if(ready&&me()?.st==='on'&&!document.hidden){clearTimeout(tq);tq=setTimeout(()=>sync(),50)}};
 
- dev={perm:()=>typeof Notification==='undefined'||!('serviceWorker'in navigator)?'none':Notification.permission,ask:()=>Notification.requestPermission().then(p=>{if(p==='granted')token()}),
-  test:async()=>{const t=T[gl()],r=await navigator.serviceWorker.ready;c.chime('ring',1);await r.showNotification(t.gTn,{body:'🧹',icon:'icon-192.png',badge:'icon-192.png',dir:'auto',tag:'try',data:{id:'try'},vibrate:[180,90,180,90,420]})}};
+ let tokP=null;dev={perm:()=>typeof Notification==='undefined'||!('serviceWorker'in navigator)?'none':Notification.permission,ask:()=>Notification.requestPermission().then(p=>{if(p==='granted')tokP=token()}),
+  /* the real way round: worker/ sends it through Google to this phone. Without that, the phone shows one by itself */
+  test:async()=>{const t=T[gl()];c.chime('ring',1);await tokP;const s=VAPID_KEY&&(await call({try:1}))?.status;if(s===200||s===429)return;const r=await navigator.serviceWorker.ready;await r.showNotification(t.gTn,{body:'🧹',icon:'icon-192.png',badge:'icon-192.png',dir:'auto',tag:'try',data:{id:'try'},vibrate:[180,90,180,90,420]})}};
  c.start=()=>{navigator.serviceWorker?.register('sw.js').catch(()=>{});
   if(FIREBASE_CONFIG.apiKey==='PASTE_HERE'){c.boot=false;app.innerHTML='<section class="panel"><h2>باقي ربط Firebase</h2><p>أضف بيانات المشروع في الملف config.js.</p></section>';return}
   firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});

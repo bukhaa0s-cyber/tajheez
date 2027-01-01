@@ -75,7 +75,11 @@ body='''
   U=DB['units/1'];assert U['sup']=={'water':'out','tissue':'ok','toilet':'ok','shampoo':'ok','soap':'ok'} and {'s1.all','s2.all'}<=set(U['done']) and [int(k) for k in U['lack']['_t']]==list(range(1,12)),(U['sup'],U['lack'])
   w.click('#fin');pump();assert DB['units/1']['st']=='review',T(w)
   o.evaluate("window.scrollTo(0,0)");pump(2);assert o.locator('.shot1').count()==4 and o.locator('.nav').count()==0 and o.locator('.car img').count()==8;o.click('[data-a=det]');o.click('[data-a=look][data-v=s2]');o.wait_for_timeout(300);pump();assert len(DB['units/1']['spaces'][1]['ref'])==2
-  o.click('[data-a=det]');o.click('[data-a=approve]');pump(3);G=[z for k,z in DB.items() if k.startswith('log/')][0];assert sorted(map(int,G['tl']))==list(range(1,12)) and 'أطول الخطوات' in (tab(o,'month') or pump(3) or T(o));assert DB['units/1']['bring']==['water'] and DB['stats/W1/m/'+D(0)[:7]]=={'n':8,'first':7},DB['stats/W1/m/'+D(0)[:7]]
+  # one thing goes back: the cleaner sees what and why, does only that, and photographs only that place again
+  T0=dict(DB['units/1']['lack']['_t']);o.click('[data-a=det]');o.click('#rv-s1');o.click('[data-a=rj][data-v="s1.linen"]');o.fill('#rjNote','المفرش مو مشدود');o.click('.fbar [data-a=redo]');pump(4);w.click('[data-a=begin]');pump(3);w.wait_for_timeout(300);pump(1)
+  assert at()=='q-4' and w.locator('.prog button').count()==2 and w.locator('.lst>div').count()==1 and 'المفرش مو مشدود' in w.inner_text('.rdo') and 'ترجمة' in w.inner_text('.rdo'),T(w);w.screenshot(path=out/'s10.png',full_page=True)
+  w.click('#sdone');assert at()=='q-10' and w.locator('[data-a=cam]').count()==1;shoot(w,'s1');w.click('#sdone');w.click('#fin');pump();assert DB['units/1']['st']=='review' and DB['units/1']['back']==1 and DB['units/1']['lack']['_t']==T0,'the first times stay'
+  o.click('[data-a=open][data-v="1"]');pump(2);o.click('[data-a=approve]');pump(3);G=[z for k,z in DB.items() if k.startswith('log/')][0];assert sorted(map(int,G['tl']))==list(range(1,12)) and 'أطول الخطوات' in (tab(o,'month') or pump(3) or T(o));assert DB['units/1']['bring']==['water'] and DB['stats/W1/m/'+D(0)[:7]]=={'n':8,'first':6},DB['stats/W1/m/'+D(0)[:7]]
   assert '8' in w.inner_text('#mine') and not any('data:' in json.dumps(z) for k,z in DB.items() if not k.startswith('photos/'))
   a=[p.evaluate('window.__ops||0') for p in pages];pump(6);assert a==[p.evaluate('window.__ops||0') for p in pages],'write loop'
   assert all(p.evaluate('document.documentElement.scrollWidth')==390 for p in pages);assert not log,log

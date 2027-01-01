@@ -493,12 +493,13 @@ function things(u,x){const t=T[S.lang],g=u.lack?.[x.id],k=u.done.includes(x.id+'
 /* same task in several rooms is one line */
 const lines=(u,s,l)=>{const M=new Map();s.ks.filter(k=>!k.endsWith('.all')).forEach(k=>{const n=lab(u,k,l),x=M.get(n)||{k:k.split('.').pop(),n,at:[]},p=at0(u,k,l);if(p)x.at.push(p);M.set(n,x)});const V=[...M.values()],P=new Set(V.flatMap(x=>x.at));if([3,4,7].includes(s.n)&&P.size<2)V.forEach(x=>x.at=[]);return V};
 const bar=(...x)=>`<div class="fbar">${x.filter(Boolean).join('')}</div>`,probBtn=(u,t)=>`<button class="pb" data-a="prob" aria-label="${t.probB}">🆘<span>${t.probB}</span>${u.chat.at(-1)?.by==='boss'&&(S.rd?.[u.id]||0)<u.chat.length?'<i></i>':''}</button>`;
-const probBox=(u,t)=>`<section class="panel"><h2>${t.issT}</h2><div class="chips">${ISS.map(k=>`<button id="i-${k}" data-a="itype" data-v="${k}" aria-pressed="${S.iss.type===k}">${em(k)}${t[k]}</button>`).join('')}</div>${S.iss.type?`<strong>${t.where}</strong><div class="chips">${u.spaces.map(x=>`<button id="iw-${x.id}" data-a="iwhere" data-v="${x.id}" aria-pressed="${S.iss.at===x.id}">${em(x.type)}${sname(u,x,S.lang)}</button>`).join('')}</div>${cam('iss',S.iss.ph,t.issP,t.done)}${mic('iss',S.iss)}<textarea id="issTxt" aria-label="${t.issN}" placeholder="${t.issN}">${esc(S.iss.txt)}</textarea><button class="btn bad" id="isend" data-a="isend">${t.issS}</button>`:''}${S.msg&&S.msg!==t.rOk?`<p class="fine" role="status">${S.msg}</p>`:''}</section>`;
+const probBox=(u,t)=>`<section class="panel"><h2>${t.issT}</h2><div class="chips">${ISS.map(k=>`<button id="i-${k}" data-a="itype" data-v="${k}" aria-pressed="${S.iss.type===k}">${em(k)}${t[k]}</button>`).join('')}</div>${S.iss.type?`<strong>${t.where}</strong><div class="chips">${u.spaces.map(x=>`<button id="iw-${x.id}" data-a="iwhere" data-v="${x.id}" aria-pressed="${S.iss.at===x.id}">${em(x.type)}${sname(u,x,S.lang)}</button>`).join('')}</div>${cam('iss',S.iss.ph,t.issP,t.done)}${mic('iss',S.iss)}<textarea id="issTxt" aria-label="${t.issN}" placeholder="${t.issN}">${esc(S.iss.txt)}</textarea><button class="btn bad" id="isend" data-a="isend">${t.issS}</button>`:''}</section>`;
 function focus(u,t){const l=S.lang,L=steps(u,l);if(S.st&&!L.some(x=>x.n===S.st))S.st=S.stOk=0;const n=nowStep(u,L);if(n>0&&!S.st){S.st=n;S.stOk=1}const i=L.findIndex(s=>s.n===n),s=L[i],prog=`<div class="prog" aria-label="${t.stepW} ${i<0?L.length:i+1}/${L.length}">${L.map(x=>`<button data-a="seg" data-v="${x.n}" class="${x.n===n?'now':left0(u,x,l).length?'':'ok'}" aria-label="${x.h}"></button>`).join('')}</div>`;
+ const w=u.redo&&u.chat.at(-1)?.by==='boss'?u.chat.at(-1).n:null,msg=u.redo?`<section class="panel hot rdo"><div class="sth"><h2>↩️ ${t.redoT}</h2>${spk([t.redoT,...u.redo.map(k=>flab(u,k,l)),w?read1(w,l):''].filter(Boolean).join('. '))}</div>${w?`<div>${text(w,l)}</div>`:''}</section>`:'';
  if(!s)return `${prog}<section class="panel one"><i class="big" aria-hidden="true">🎉</i><h2>${t.endT}</h2>${spk(t.endT+'. '+t.send,1)}</section>${bar(`<button class="btn go" id="fin" data-a="finish">${t.send}</button>`,probBtn(u,t))}`;
  const wet=s.n===2&&s.ks.some(k=>k.endsWith('.spray')),G=lines(u,s,l),A=s.ks.filter(k=>k.endsWith('.all')).map(k=>sp(u,k.split('.')[0])),short1=s.sup.some(k=>u.sup[k]==='out')||A.some(x=>Object.keys(u.lack?.[x.id]||{}).length),need1=s.ph.some(r=>!enough(u.ph[r]))||s.sc&&!u.scent;
  const say=[s.h,...(wet?[t.bleach]:[]),...G.map(g=>g.n+(g.at.length?'، '+g.at.join('، '):'')),...(A.length||s.sup.length?[t.lackS]:[]),...(wet?[t.wet]:[]),...(s.ph.length?[t.photo+': '+s.ph.map(r=>sname(u,sp(u,r),l)).join('، ')]:[])].join('. ');
- return `${prog}<section class="panel one" id="q-${s.n}"><i class="big" aria-hidden="true">${ICON(s)}</i><h2>${s.h}</h2>${spk(say,1)}</section>
+ return `${prog}${msg}${stay(u)?`<p class="alert">${t.guestIn}</p>`:''}<section class="panel one" id="q-${s.n}"><i class="big" aria-hidden="true">${ICON(s)}</i><h2>${s.h}</h2>${spk(say,1)}</section>
  ${wet?`<p class="alert">⚠️ ${t.bleach}</p>`:''}
  ${G.length?`<section class="panel lst">${G.map(g=>`<div>${em(g.k)}<span>${g.n}${g.at.length?`<small>${g.at.join('، ')}</small>`:''}</span></div>`).join('')}</section>`:''}${wet?`<p class="fine">${t.wet}</p>`:''}
  ${u.spaces.filter(x=>HOME[x.type]===s.n&&arr(x.ref).length&&s.ks.some(k=>k.startsWith(x.id+'.'))).map(x=>refs(x,t)).join('')}
@@ -561,7 +562,7 @@ function guide(){const l=gl(),t=T[l],at=gAt(),I=isI(),n=at==='end'?GS.length:GS.
  if(at==='bell'){const p=S.gv?TRY.pv||'default':dev.perm(),no=p==='denied'||TRY.nf,fx=I?t.gBi:t.gBf;
   if(p==='none')return top+pg('🔔',t.gB,t.gNoN)+bar(prev,next());
   if(no)return top+pg('🔔',t.gB,fx)+pass+bar(prev,next(t.retry,S.gv?'gN':'gBell'));
-  if(p==='granted')return top+pg('✅',t.gB,t.gB1)+PX.ntf(t.gTn,'🧹')+bar(prev,next(t.gY),next(t.gX,'gNf','alt'));
+  if(p==='granted'&&TRY.tb)return top+pg('✅',t.gB,t.gB1)+PX.ntf(t.gTn,'🧹')+bar(prev,next(t.gY),next(t.gX,'gNf','alt'));
   return top+pg('🔔',t.gB,t.gBp)+`<section class="panel">${PX.dlg(l,'🔔',["Don't allow",'Allow'],1)}</section>`+pass+bar(prev,next(t.gB,S.gv?'gN':'gBell'))}
  const fix=w=>`<p class="alert">${(I?t.gFi:t.gF).replace('{p}',w)}</p>`;
  if(at==='cam'){const p=TRY.ph.try?.[0];return top+(p?pg('✅',t.gC,t.gC1)+`<section class="panel"><img class="pic" src="${img(p)}" alt="${t.gC1}"></section>`+bar(prev,next())
@@ -586,27 +587,29 @@ function work(){
  if(u&&S.pb)return `<button class="back" data-a="prob">${t.back}</button>${entry(u)||u.st==='review'?'':probBox(u,t)}${chat(u,S.lang)}`;
  if(u&&u.st==='review')return `<button class="back" data-a="close">${t.back}</button><h2>${esc(u.name)}</h2><p class="fine">${t.wait}</p>`+chat(u,S.lang);
  if(u){
-  const R=u.redo,L=steps(u,S.lang),at=nowStep(u,L),n=missing(u);
-  return `<div class="tt"><button class="back" data-a="close">${t.back}</button><strong>${esc(u.name)}</strong><span class="tk">⏱ ${tm(u)}</span></div>${entry(u)||R||S.full?'':focus(u,t)}${entry(u)?enterReport(u,t):''}${entry(u)||!R&&!S.full?'':`<div>${u.next?`<span class="m">${t.by} ${when(u.next)}</span>`:''}<span class="kind">${t[u.kind]}</span></div>
+  const R=u.redo,L=steps(u,S.lang),n=missing(u);
+  return `<div class="tt"><button class="back" data-a="close">${t.back}</button><strong>${esc(u.name)}</strong><span class="tk">⏱ ${tm(u)}</span></div>${entry(u)||S.full?'':focus(u,t)}${entry(u)?enterReport(u,t):''}${entry(u)||!S.full?'':`<div>${u.next?`<span class="m">${t.by} ${when(u.next)}</span>`:''}<span class="kind">${t[u.kind]}</span></div>
   ${R?`<section class="panel hot"><h2>${t.redoT}</h2>${R.map(k=>`<p class="alert">${flab(u,k,S.lang)}</p>`).join('')}${u.chat.at(-1)?.by==='boss'?`<div>${text(u.chat.at(-1).n,S.lang)}</div>`:''}</section>`:''}
-  ${stay(u)?`<p class="alert">${t.guestIn}</p>`:R?'':S.msg?`<p class="fine" role="status">${S.msg}</p>`:''}
-  ${R?'':`<button class="link" data-a="full" aria-pressed="${!!S.full}">${S.full?t.one:t.full}</button>`}
-  ${L.map((s,i)=>stepBox(u,s,i,t,S.full||R||s.n===at)).join('')}
+  ${stay(u)?`<p class="alert">${t.guestIn}</p>`:''}
+  <button class="link" data-a="full" aria-pressed="true">${t.one}</button>
+  ${L.map((s,i)=>stepBox(u,s,i,t,1)).join('')}
   ${probBox(u,t)}
   ${chat(u,S.lang)}${todo(u,t)}<button class="btn ${n?'wait':''}" id="fin" data-a="finish">${t.send}${n?` (${t.left}: ${n})`:''}</button>`}`;
  }
  const l=S.units.filter(x=>x.st!=='ready'&&mineU(x)).sort((a,b)=>(b.nd===ymd())-(a.nd===ymd()));
  return `${l.map(x=>`<div class="unit" id="u-${x.id}"><span class="band ${x.redo?'dirty':x.st}">${x.st==='review'?t.wait:x.redo?t.redoT:did(x)+'/'+all(x).length}</span><span class="in"><strong>${esc(x.name)}</strong>${x.next?`<span class="m">${t.by} ${when(x.next)}</span>`:''}${x.nd===ymd()&&x.st!=='review'?`<span class="urg">${t.urg}</span>`:''}${waiting(x)?'':`<span class="kind">${t[x.kind]}</span>`}</span><div class="stack g">${x.st==='dirty'&&!x.redo&&!stay(x)&&bringOf(x).length?`<div class="sth bring"><p>🧳 <b>${t.bring}:</b> ${bringOf(x).map(k=>em(k)+t[k]).join(' ')}</p>${spk(t.bring+': '+bringT(x,S.lang))}</div>`:''}${asks(x)?`<button class="btn" data-a="got" data-v="${x.id}">${t.gotIt}</button>`:x.ack&&x.st==='dirty'&&!x.redo?`<p class="fine">✓ ${t.gotOk}</p>`:''}${waiting(x)?`<p class="fine">${t.waitG}</p>`:`<button class="btn ${asks(x)?'ghost':x.st==='review'?'alt':''}" data-a="begin" data-v="${x.id}">${x.st==='review'?t.chat:x.st==='dirty'&&!x.redo?t.start:t.cont}</button>`}</div></div>`).join('')||`<div class="panel">${t.none}</div>`}${planBox(t)}${mineBox(t)}`;
 }
-const stepK=()=>{const u=S.role==='work'&&S.open&&!S.full&&cur();return u&&u.st==='doing'&&!entry(u)&&!u.redo?nowStep(u,steps(u,S.lang)):''};
+const stepK=()=>{const u=S.role==='work'&&S.open&&!S.full&&cur();return u&&u.st==='doing'&&!entry(u)?nowStep(u,steps(u,S.lang)):''};
+let msgL='',msgT=0;
 let lastH='';
 function draw(quiet){
+ if(S.msg!==msgL){msgL=S.msg;clearTimeout(msgT);if(msgL)msgT=setTimeout(()=>{if(S.msg===msgL)S.msg=msgL=''},5e3)} // a short message is said once, not again with every change on the page
  const a=document.activeElement,id=a?.id,sel=a?.selectionStart,selE=a?.selectionEnd,l=S.role==='boss'?'ar':S.lang,k=[S.me,S.page,S.open,S.bell,S.tab,S.ed?1:0,S.pb,S.set,S.det,stepK(),gOn()?gAt()+(G.i||0):''].join(),moved=k!==last;
  const m=me(),inn=m?.st==='on',L=S.gv?S.f.lang:inn?l:m?S.lang:S.f.lang;
  document.body.className=gOn()?'task':inn?S.role==='boss'?'boss':S.open?'task':'':'';
  const html=`<div class="stack"><div class="top" dir="${L==='ar'||L==='ur'?'rtl':'ltr'}">${inn?`<div><h1>${title()}</h1><span class="demo">${esc(m.name)}${m.r==='sup'?'، '+ROLE[m.r]:''}</span></div><div class="acts"><button class="bell" data-a="bell" aria-label="${T[l].notif}">${svg('bell')}${fresh()?`<b>${fresh()}</b>`:''}</button>${S.role==='work'?`<button class="bell" data-a="sets" aria-label="${T[l].lngT}">🌐</button>`:''}</div>`
  :`<div class="logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v11H3z"/><path d="m8.500 14 2.500 2.500 4.500-5" stroke="#E3B65A"/></svg></div><div style="flex:1"><h1>تجهيز الشقق</h1></div>`}</div>
- <div class="stack ${moved?'vin':''} ${inn&&S.role==='boss'&&!S.open&&!S.ed&&!S.bell&&S.tab==='units'?'':'narrow'}" lang="${L}" dir="${L==='ar'||L==='ur'?'rtl':'ltr'}">${S.msg&&!(S.role==='work'&&S.open)?`<div class="msg" role="status">${esc(S.msg)}</div>`:''}${inn?cloud.net(l):''}${inn&&!S.open&&!S.ed&&!S.bell&&!gOn()&&(S.role!=='boss'||S.tab==='units')?cloud.banner(l):''}${!inn?gate():S.role==='boss'?boss():work()}</div></div>${inn&&S.role==='boss'&&!S.gv?nav():''}`;
+ <div class="stack ${moved?'vin':''} ${inn&&S.role==='boss'&&!S.open&&!S.ed&&!S.bell&&S.tab==='units'?'':'narrow'}" lang="${L}" dir="${L==='ar'||L==='ur'?'rtl':'ltr'}">${S.msg?`<div class="msg" role="status">${esc(S.msg)}</div>`:''}${inn?cloud.net(l):''}${inn&&!S.open&&!S.ed&&!S.bell&&!gOn()&&(S.role!=='boss'||S.tab==='units')?cloud.banner(l):''}${!inn?gate():S.role==='boss'?boss():work()}</div></div>${inn&&S.role==='boss'&&!S.gv?nav():''}`;
  if(quiet===true&&!moved&&html===lastH)return; // nothing visible changed: leave the page alone
  app.innerHTML=lastH=html;
  const ni=TABS.findIndex(x=>x[0]===tabOf());if(ni!==navI)requestAnimationFrame(()=>requestAnimationFrame(()=>{document.querySelector('.ind')?.style.setProperty('--i',ni);navI=ni}));
@@ -633,7 +636,7 @@ const act={
  gAgain:()=>{TRY={id:'try',ph:{},in:TRY.in};gset({done:0,at:'hi',i:0,n:0});S.set=0},
  gView:()=>{const l=S.add?.lang||'bn';clean();TRY={id:'try',ph:{}};gset({at:'hi',i:0});S.f.lang=l;S.gv=1;S.gd='i'},
  gInst:async()=>{const a=ask1;if(!a)return;ask1=null;try{a.prompt();const r=await a.userChoice;if(r?.outcome==='accepted')TRY.in=1}catch(e){console.warn(e)}draw()},
- gBell:async()=>{TRY.nf=0;try{await dev.ask()}catch(e){console.warn(e)}draw();if(dev.perm()==='granted')dev.test().catch(e=>console.warn(e))},
+ gBell:async()=>{TRY.nf=0;try{await dev.ask()}catch(e){console.warn(e)}const on=dev.perm()==='granted';TRY.tb=on?1:0;draw();if(on)dev.test().catch(e=>console.warn(e))},
  copyC:()=>{navigator.clipboard?.writeText(digits(S.f.code||G.c||'')).then(()=>{S.msg=T[S.f.lang].iCopied;draw()}).catch(()=>{})},
  det:()=>{S.det=S.det?0:1},nt:()=>{S.nt=S.nt?0:1},nf:()=>{S.nf=S.nf?0:1;err=''},rv:v=>{const on=S.rv===v||S.rj.some(k=>k.startsWith(v+'.'));S.rj=on?S.rj.filter(k=>!k.startsWith(v+'.')):S.rj;S.rv=on?null:v},
  prob:()=>{const u=cur();S.pb=S.pb?0:1;if(u)S.rd={...S.rd,[u.id]:u.chat.length};S.msg='';if(!S.pb)S.iss={type:'',ph:null,txt:''}},sets:()=>{const b=S.set;clean();S.set=b?0:1},
@@ -641,7 +644,7 @@ const act={
  /* one press for the whole step; what was tapped as missing stays missing. The minute each step ended is kept in lack._t, a field the worker may already write */
  sdone:v=>{const u=cur(),s=steps(u,S.lang).find(x=>x.n===+v);if(!s)return;if(s.ph.some(r=>!enough(u.ph[r]))||s.sc&&!u.scent){S.show=1;return}
   s.ks.forEach(k=>{if(u.done.includes(k))return;if(k.endsWith('.all'))act.allin(k.split('.')[0]);else u.done.push(k)});s.sup.forEach(k=>{if(!u.sup[k])act.ok(k)});
-  u.lack={...u.lack,_t:{...u.lack?._t,[s.n]:Math.round(run(u)/1e3)}};S.st=0;S.stOk=0;S.show=0;S.msg='';navigator.vibrate?.(30)},
+  if(!u.redo)u.lack={...u.lack,_t:{...u.lack?._t,[s.n]:Math.round(run(u)/1e3)}};S.st=0;S.stOk=0;S.show=0;S.msg='';navigator.vibrate?.(30)},
  step:v=>{const u=cur(),L=steps(u,S.lang);S.st=nowStep(u,L)===+v?-1:+v;S.stOk=!left0(u,L.find(s=>s.n===+v),'ar').length},full:()=>{S.full=S.full?0:1;S.st=0;last=''},
  speak:(v,b)=>{speech.say(b.dataset.t,b.dataset.l,b);return true},hear:(v,b)=>{speech.play(v,b);return true},
  mic:v=>{recorder.open(v);return true},unmic:v=>{const d=vAt(v);if(d)d.v=null},
@@ -835,6 +838,6 @@ function start(d){setTimeout(()=>{fromLink();if(S.page==='inv')draw()});let o=d?
  o.show=0;o.ed??=null;o.nx??='16:00';
  S=o;notes().forEach(([,n])=>{if(n)for(const k in n.st)if(n.st[k]==='wait')n.st[k]='fail'});draw()}
 </script>
-<script src="cloud.js?v=8431fb189d"></script>
+<script src="cloud.js?v=dd3e5d77a3"></script>
 </body>
 </html>
